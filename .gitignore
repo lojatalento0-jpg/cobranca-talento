@@ -1,0 +1,5 @@
+importar/
+sql/
+*.test.mjs
+package.json
+__pycache__/
