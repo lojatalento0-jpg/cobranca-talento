@@ -1,5 +1,5 @@
-import { api } from './api.js';
-import { FAIXAS, perfil, situacao, reacao, listaDoDia, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar } from './logica.js';
+import { api } from './api.js?v=5'; // same ?v= on every file: bump all together on publish
+import { FAIXAS, perfil, situacao, reacao, listaDoDia, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, JANELA } from './logica.js?v=5';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -9,7 +9,8 @@ const RESULTADOS = { sem_resposta: 'Sem resposta', respondeu: 'Respondeu', prome
 let D = { clientes: [], titulos: [], contatos: [] }, aba = 'hoje', filtro = '', busca = '', ficha = null;
 let T = new Map(), K = new Map(), R = {}; // titles/contacts by client; per-client summary cache
 const MAX = 150; // cards drawn at once; the rest is reached by search
-const indexar = () => { T = agrupar(D.titulos); K = agrupar(D.contatos); R = {}; };
+let L = {}; // whole-list results (Cobrar hoje, Resumo): recomputed only when data changes, not on every tab switch
+const indexar = () => { T = agrupar(D.titulos); K = agrupar(D.contatos); R = {}; L = {}; };
 
 const chip = (faixa, prefixo = '') => faixa ? `<span class="chip ${FAIXAS[faixa].cor}">${prefixo}${FAIXAS[faixa].rotulo}</span>` : '';
 const por = (cod) => ({ t: T.get(cod) || [], k: K.get(cod) || [] });
@@ -27,23 +28,22 @@ function cartao({ c, s, p, r }) {
 }
 
 function telaHoje() {
-  const lista = listaDoDia(D.clientes, D.titulos, D.contatos, api.hoje).map((x) => resumo(x.cliente));
-  return `<h1>Cobrar hoje</h1><p class="sub">${lista.length} clientes em atraso, sem promessa pendente, do mais atrasado ao menos.</p>${cartoes(lista) || '<p>Ninguém para cobrar hoje.</p>'}`;
+  const lista = (L.hoje ||= listaDoDia(D.clientes, D.titulos, D.contatos, api.hoje)).map((x) => resumo(x.cliente));
+  return `<h1 tabindex="-1">Cobrar hoje</h1><p class="sub">${lista.length} clientes com atraso de até ${JANELA} dias, sem promessa pendente, do mais atrasado ao menos. Dívidas mais antigas estão no Resumo.</p>${cartoes(lista) || '<p>Ninguém para cobrar hoje.</p>'}`;
 }
 function listaClientes() {
   const faixaCli = (x) => x.s.faixa || x.p?.faixa || '';
   const q = busca.trim().toLowerCase();
-  const vis = D.clientes.filter((c) => !q || c.nome.toLowerCase().includes(q) || c.codigo === q).map(resumo).filter((x) => !filtro || faixaCli(x) === filtro);
+  const vis = D.clientes.filter((c) => !q || (c._n ||= c.nome.toLowerCase()).includes(q) || c.codigo === q).map(resumo).filter((x) => !filtro || faixaCli(x) === filtro);
   return cartoes(vis) || '<p>Nenhum cliente encontrado.</p>';
 }
 function telaClientes() {
   const filtros = [['', 'Todos'], ...Object.entries(FAIXAS).map(([k, v]) => [k, v.rotulo])];
-  return `<h1>Clientes</h1><p class="sub">Cor = como está hoje; se está em dia, como costuma pagar.</p>
+  return `<h1 tabindex="-1">Clientes</h1><p class="sub">Cor = como está hoje; se está em dia, como costuma pagar.</p>
     <input id="busca" class="busca" type="search" placeholder="Buscar por nome ou código" aria-label="Buscar cliente" value="${esc(busca)}">
     <div class="filtros" role="group" aria-label="Faixa">${filtros.map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${filtro === k}">${l}</button>`).join('')}</div>
     <div id="lista">${listaClientes()}</div>`;
 }
-const ligarCartoes = () => document.querySelectorAll('[data-cod]').forEach((b) => { b.onclick = () => { ficha = b.dataset.cod; desenhar(); scrollTo(0, 0); }; });
 function aprendeu(t, k, s, p) {
   const pr = promessas(k, t, api.hoje), canal = melhorCanal(k), dia = melhorDia(k), sug = sugestao({ s, p, pr, k });
   return `<section class="aprendeu"><h2>O que o app aprendeu</h2>
@@ -54,22 +54,23 @@ function aprendeu(t, k, s, p) {
     ${soPagaDepoisDeCobrar(t, k) ? '<li>Costuma pagar só depois de ser cobrado</li>' : ''}</ul></section>`;
 }
 function telaResumo() {
-  const g = resumoGeral(D.clientes, D.titulos, D.contatos, api.hoje);
+  const g = (L.resumo ||= resumoGeral(D.clientes, D.titulos, D.contatos, api.hoje));
   const faixas = [['no_prazo', 'No prazo', 'verde'], ['ate7', 'Até 7 dias de atraso', 'amarelo'], ['de8a30', '8 a 30 dias de atraso', 'laranja'], ['mais30', 'Mais de 30 dias de atraso', 'vermelho']];
   const linha = (rot, v, cor = '') => `<div class="rl"><span>${cor ? `<i class="ponto ${cor}"></i>` : ''}${rot}</span><b>${brl(v)}</b></div>`;
   const total = Object.values(g.porFaixa).reduce((s, x) => s + x.valor, 0);
   const lista = (titulo, nota, itens) => `<h2>${titulo} (${itens.length})</h2>${nota ? `<p class="sub">${nota}</p>` : ''}${cartoes(itens.map(resumo)) || '<p class="mini">Ninguém.</p>'}`;
-  return `<h1>Resumo</h1><p class="sub">Quadro geral da cobrança, hoje.</p>
+  return `<h1 tabindex="-1">Resumo</h1><p class="sub">Quadro geral da cobrança, hoje.</p>
     <div class="grade"><div class="bloco"><h2>A receber</h2>${faixas.map(([k, r, c]) => linha(r, g.porFaixa[k]?.valor || 0, c)).join('')}<div class="rl total"><span>Total</span><b>${brl(total)}</b></div></div>
-    <div class="bloco"><h2>Vencimentos e entradas</h2>${linha('Vence hoje', g.venceHoje)}${linha('Vence nos próximos 7 dias', g.proximos7)}${linha('Recebido nos últimos 7 dias', g.recebido7)}${linha('Recebido nos últimos 30 dias', g.recebido30)}</div></div>
+    <div class="bloco"><h2>Vencimentos e entradas</h2>${linha('Vence hoje', g.venceHoje)}${linha('Vence nos próximos 7 dias', g.proximos7)}${linha('Recebido nos últimos 7 dias', g.recebido7)}${linha('Recebido nos últimos 30 dias', g.recebido30)}</div>
+    <div class="bloco"><h2>Dívidas antigas</h2><p class="mini">Clientes cujo atraso passa de ${JANELA} dias. Ficam fora do Cobrar hoje; acham-se em Clientes.</p>${linha(`${g.antigas.qtd} clientes`, g.antigas.valor, 'vermelho')}</div></div>
     ${lista('Promessas não cumpridas', 'Prometeram pagar, passou o prazo e ainda devem.', g.quebradas)}
     ${lista('Estão piorando', 'Costumavam pagar em dia e passaram de 7 dias de atraso.', g.piorando)}
     <h2>Maiores devedores em atraso (${g.maiores.length})</h2>${g.maiores.map(({ c, valor }) => cartao(resumo(c)).replace('<span class="mini">', `<span class="mini">Em atraso: <b>${brl(valor)}</b> · `)).join('') || '<p class="mini">Ninguém.</p>'}`;
 }
 function telaFicha(cod) {
   const c = D.clientes.find((x) => x.codigo === cod), { t, k } = por(cod), { s, p, r } = resumo(c);
-  const contatos = [...k].sort((a, b) => b.quando.localeCompare(a.quando));
-  return `<button class="voltar" id="voltar">← Voltar</button><h1>${esc(c.nome)}</h1>
+  const contatos = [...k].sort((a, b) => Date.parse(b.quando) - Date.parse(a.quando));
+  return `<button class="voltar" id="voltar">← Voltar</button><h1 tabindex="-1">${esc(c.nome)}</h1>
     <p class="sub">${esc(c.telefone || 'sem telefone')} · código ${esc(c.codigo)}</p>
     <p>${p ? chip(p.faixa, 'Costuma pagar: ') + `<span class="mini">${p.n} título(s) pagos, mediana ${p.mediana}d</span>` : '<span class="chip">Sem histórico de pagamento</span>'}</p>
     <p>${s.qtd ? `Em aberto: <b>${brl(s.aberto)}</b> (${s.qtd} título(s)), maior atraso ${Math.max(s.atraso, 0)}d ${chip(s.faixa)}` : 'Nada em aberto.'}</p>
@@ -78,44 +79,64 @@ function telaFicha(cod) {
     <form class="contato" id="form"><strong>Registrar cobrança</strong>
       <label>Canal<select name="canal"><option value="whatsapp">WhatsApp</option><option value="telefone">Telefone</option><option value="pessoalmente">Pessoalmente</option><option value="email">E-mail</option></select></label>
       <label>Resultado<select name="resultado">${Object.entries(RESULTADOS).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
-      <label>Prometeu pagar em<input type="date" name="promessa_em"></label>
+      <label>Prometeu pagar em (só se prometeu)<input type="date" name="promessa_em"></label>
       <label>Observação<textarea name="obs" rows="2" maxlength="1000"></textarea></label>
-      <button type="submit">Salvar</button></form>
-    <h2>Histórico de cobranças</h2>${contatos.length ? `<table><tr><th>Data</th><th>Canal</th><th>Resultado</th><th>Promessa</th></tr>${contatos.map((x) => `<tr><td>${data(x.quando)}</td><td>${esc(x.canal)}</td><td>${RESULTADOS[x.resultado]}</td><td>${data(x.promessa_em)}</td></tr>`).join('')}</table>` : '<p class="mini">Nenhuma.</p>'}
+      <button type="submit">Salvar</button><div id="aviso" role="status"></div></form>
+    <h2>Histórico de cobranças</h2>${contatos.length ? `<table><tr><th>Data</th><th>Canal</th><th>Resultado</th><th>Promessa</th></tr>${contatos.map((x) => `<tr><td>${data(x.quando)}</td><td>${esc(rotuloCanal(x.canal))}</td><td>${esc(RESULTADOS[x.resultado])}</td><td>${esc(data(x.promessa_em))}</td></tr>${x.obs ? `<tr><td colspan="4" class="mini">${esc(x.obs)}</td></tr>` : ''}`).join('')}</table>` : '<p class="mini">Nenhuma.</p>'}
     <h2>Títulos</h2><table><tr><th>Título</th><th>Vence</th><th>Valor</th><th>Pago em</th></tr>${[...t].sort((a, b) => b.vencimento.localeCompare(a.vencimento)).map((x) => `<tr><td>${esc(x.numero)}</td><td>${data(x.vencimento)}</td><td>${brl(x.valor)}</td><td>${data(x.pago_em)}</td></tr>`).join('')}</table>`;
 }
 
 function login() {
   $('.abas').hidden = true; // tabs only after login
-  $('#main').innerHTML = `<form class="login" id="login"><h1>Entrar</h1><input name="email" type="email" placeholder="E-mail" required><input name="senha" type="password" placeholder="Senha" required><button>Entrar</button><div id="msg"></div></form>`;
+  $('#main').innerHTML = `<form class="login" id="login"><h1>Entrar</h1><input name="email" type="email" placeholder="E-mail" aria-label="E-mail" autocomplete="username" required><input name="senha" type="password" placeholder="Senha" aria-label="Senha" autocomplete="current-password" required><button>Entrar</button><div id="msg" role="alert"></div></form>`;
   $('#login').onsubmit = async (e) => {
-    e.preventDefault(); const f = new FormData(e.target);
-    try { await api.entrar(f.get('email'), f.get('senha')); await iniciar(); } catch (err) { $('#msg').innerHTML = `<div class="erro">${esc(err.message)}</div>`; }
+    e.preventDefault(); const f = new FormData(e.target), b = e.target.querySelector('button'); b.disabled = true;
+    try { await api.entrar(f.get('email'), f.get('senha')); await iniciar(); } catch (err) { b.disabled = false; $('#msg').innerHTML = `<div class="erro">${esc(err.message)}</div>`; }
   };
 }
+let rolagem = 0; // list scroll position, restored when coming back from a client
 function desenhar() {
   $('#main').innerHTML = ficha ? telaFicha(ficha) : aba === 'hoje' ? telaHoje() : aba === 'resumo' ? telaResumo() : telaClientes();
-  document.querySelectorAll('.abas button').forEach((b) => b.classList.toggle('ativa', b.dataset.v === aba && !ficha));
-  ligarCartoes();
-  if ($('#busca')) $('#busca').oninput = (e) => { busca = e.target.value; $('#lista').innerHTML = listaClientes(); ligarCartoes(); };
-  document.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { filtro = b.dataset.f; desenhar(); }; });
+  document.querySelectorAll('.abas button').forEach((b) => { const a = b.dataset.v === aba && !ficha; b.classList.toggle('ativa', a); a ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+  if ($('#busca')) { let t; $('#busca').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { busca = e.target.value; $('#lista').innerHTML = listaClientes(); }, 150); }; }
   if (ficha) {
-    $('#voltar').onclick = () => { ficha = null; desenhar(); };
-    $('#form').onsubmit = async (e) => {
-      e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
-      const novo = { cliente: ficha, canal: f.canal, resultado: f.resultado, promessa_em: f.promessa_em || null, obs: f.obs || null };
-      try { D.contatos.push(await api.registrarContato(novo)); K = agrupar(D.contatos); delete R[ficha]; desenhar(); } catch (err) { e.target.insertAdjacentHTML('beforeend', `<div class="erro">${esc(err.message)}</div>`); }
-    };
+    $('#voltar').onclick = () => history.back();
+    $('#form').onsubmit = salvar;
   }
+}
+// One listener for every card and filter: lists are redrawn often.
+$('#main').onclick = (e) => {
+  const c = e.target.closest('[data-cod]');
+  if (c) { rolagem = scrollY; location.hash = 'c=' + encodeURIComponent(c.dataset.cod); return; } // hash: phone Back returns to the list
+  const f = e.target.closest('[data-f]');
+  if (f) { filtro = f.dataset.f; document.querySelectorAll('[data-f]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.f === filtro)); $('#lista').innerHTML = listaClientes(); }
+};
+const daHash = () => { const m = location.hash.match(/^#c=(.+)$/); const cod = m ? decodeURIComponent(m[1]) : null; return cod && D.clientes.some((x) => x.codigo === cod) ? cod : null; };
+addEventListener('hashchange', () => { const antes = ficha; ficha = daHash(); desenhar(); scrollTo(0, ficha ? 0 : antes ? rolagem : 0); $('#main h1')?.focus({ preventScroll: true }); });
+let salvando = false;
+async function salvar(e) {
+  e.preventDefault(); const form = e.target, b = form.querySelector('button'), aviso = $('#aviso');
+  const f = Object.fromEntries(new FormData(form)), prometeu = f.resultado === 'prometeu';
+  if (prometeu && !f.promessa_em) { aviso.innerHTML = '<div class="erro">Informe a data que o cliente prometeu pagar.</div>'; return; }
+  const novo = { cliente: ficha, canal: f.canal, resultado: f.resultado, promessa_em: prometeu ? f.promessa_em : null, obs: f.obs.trim() || null };
+  if (salvando) return; // Enter pressed twice must not save twice
+  salvando = true; b.disabled = true; b.textContent = 'Salvando…'; aviso.textContent = '';
+  try {
+    D.contatos.push(await api.registrarContato(novo)); K = agrupar(D.contatos); delete R[ficha]; L = {};
+    desenhar(); $('#aviso').textContent = 'Cobrança salva.';
+  } catch (err) {
+    b.disabled = false; b.textContent = 'Salvar'; aviso.innerHTML = `<div class="erro">${esc(err.message)}</div>`; // replaces, never piles up
+    if (!api.logado()) login();
+  } finally { salvando = false; }
 }
 async function iniciar() {
   $('.abas').hidden = false;
   const gravar = location.search.includes('gravar'); // ?gravar hides the preview banner for screen recording
   $('#modo').textContent = api.ao_vivo || gravar ? '' : 'prévia'; $('#demo').hidden = api.ao_vivo || gravar; $('#atualizar').hidden = false; $('#sair').hidden = !api.ao_vivo;
-  try { D = await api.carregar(); indexar(); desenhar(); } catch (err) { $('#main').innerHTML = `<div class="erro">${esc(err.message)}</div>`; if (!api.logado()) login(); }
+  try { D = await api.carregar(); indexar(); ficha = daHash(); desenhar(); } catch (err) { $('#main').innerHTML = `<div class="erro">${esc(err.message)}</div>`; if (!api.logado()) login(); }
 }
-document.querySelectorAll('.abas button').forEach((b) => { b.onclick = () => { aba = b.dataset.v; ficha = null; desenhar(); }; });
+document.querySelectorAll('.abas button').forEach((b) => { b.onclick = () => { aba = b.dataset.v; if (ficha) history.replaceState(null, '', location.pathname + location.search); ficha = null; desenhar(); scrollTo(0, 0); }; });
 $('#atualizar').onclick = iniciar;
 // Shared cashier computer: logging out clears the stored session.
-$('#sair').onclick = () => { api.sair(); D = { clientes: [], titulos: [], contatos: [] }; ficha = null; $('#sair').hidden = $('#atualizar').hidden = true; login(); };
+$('#sair').onclick = () => { api.sair(); D = { clientes: [], titulos: [], contatos: [] }; indexar(); ficha = null; aba = 'hoje'; filtro = busca = ''; history.replaceState(null, '', location.pathname + location.search); $('#sair').hidden = $('#atualizar').hidden = true; login(); };
 api.logado() ? iniciar() : login();

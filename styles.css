@@ -29,7 +29,8 @@ table{width:100%;border-collapse:collapse;font-size:14px;background:#fff}td,th{p
 .erro{background:#fff0f1;color:var(--vermelho);padding:10px;border-radius:8px}
 .login{max-width:340px;margin:30px auto;display:grid;gap:10px}.login input{padding:10px;border:1px solid #bbb;border-radius:8px}.login button{background:#141414;color:#fff;border:0;border-radius:10px;padding:12px;font-weight:700}
 /* UI/UX rule: touch targets >= 44px */
-.filtros button,.topo button,.voltar,.abas button,form.contato button{min-height:44px}
+.filtros button,.topo button,.voltar,.abas button,form.contato button,form.contato input,form.contato select,.login input,.busca{min-height:44px}
+h1:focus{outline:none}
 .filtros button,.topo button{min-width:44px}
 
 .aprendeu{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0}.aprendeu h2{margin:0 0 8px;font-size:16px}.aprendeu ul{margin:8px 0 0;padding-left:18px;font-size:14px}

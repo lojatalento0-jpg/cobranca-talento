@@ -7,16 +7,21 @@ try { sessao = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { sessao
 const guardar = (v) => { sessao = v; v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); };
 const H = () => ({ apikey: CFG.publishableKey, Authorization: 'Bearer ' + (sessao?.access_token || CFG.publishableKey), 'Content-Type': 'application/json' });
 
-async function pedir(caminho, opcoes = {}, tentar = true) {
-  const r = await fetch(CFG.url + caminho, { ...opcoes, headers: { ...H(), ...opcoes.headers } });
-  if (r.status === 401 && sessao && tentar) {
-    const n = await fetch(CFG.url + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { apikey: CFG.publishableKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: sessao.refresh_token }) });
-    if (!n.ok) { guardar(null); throw new Error('Sessão expirada. Entre novamente.'); }
-    guardar(await n.json()); return pedir(caminho, opcoes, false);
-  }
+const rede = async (url, opcoes) => { try { return await fetch(url, opcoes); } catch { throw new Error('Sem conexão com o servidor. Confira a internet e tente de novo.'); } };
+let renovando = null; // parallel requests share one refresh: the refresh token is single-use
+const renovar = () => renovando ||= (async () => {
+  const n = await rede(CFG.url + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { apikey: CFG.publishableKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: sessao.refresh_token }) });
+  if (!n.ok) { guardar(null); throw new Error('Sessão expirada. Entre novamente.'); }
+  guardar(await n.json());
+})().finally(() => { renovando = null; });
+
+async function resposta(caminho, opcoes = {}, tentar = true) {
+  const r = await rede(CFG.url + caminho, { ...opcoes, headers: { ...H(), ...opcoes.headers } });
+  if (r.status === 401 && sessao && tentar) { await renovar(); return resposta(caminho, opcoes, false); }
   if (!r.ok) throw new Error('Acesso negado ou servidor indisponível (' + r.status + ').');
-  const t = await r.text(); return t ? JSON.parse(t) : null;
+  return r;
 }
+const pedir = async (caminho, opcoes) => { const t = await (await resposta(caminho, opcoes)).text(); return t ? JSON.parse(t) : null; };
 
 const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); // local date, not UTC
 const hoje = iso(new Date());
@@ -65,13 +70,28 @@ export const api = {
     const r = await fetch(CFG.url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: CFG.publishableKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: senha }) });
     if (!r.ok) throw new Error('Login não aceito.'); guardar(await r.json());
   },
-  sair: () => guardar(null),
+  sair() { // also ends the session on the server, so a copied token stops working (shared cashier PC)
+    if (ao_vivo && sessao) fetch(CFG.url + '/auth/v1/logout', { method: 'POST', headers: H() }).catch(() => {});
+    guardar(null);
+  },
   hoje,
   async carregar() {
     if (!ao_vivo) return DEMO;
-    // The server returns at most 1000 rows per request: read page by page.
-    const todos = async (tabela, ordem) => { const out = []; for (let o = 0; ; o += 1000) { const p = await pedir(`/rest/v1/${tabela}?select=*&order=${ordem}&limit=1000&offset=${o}`); out.push(...p); if (p.length < 1000) return out; } };
-    const [clientes, titulos, contatos] = await Promise.all([todos('cob_clientes', 'codigo'), todos('cob_titulos', 'id'), todos('cob_contatos', 'id')]);
+    // The server returns at most 1000 rows per request: the first page tells the total, the rest come in parallel.
+    const todos = async (tabela, colunas, ordem) => {
+      const url = (o) => `/rest/v1/${tabela}?select=${colunas}&order=${ordem}&limit=1000&offset=${o}`;
+      const r = await resposta(url(0), { headers: { Prefer: 'count=exact' } });
+      const total = Number((r.headers.get('Content-Range') || '').split('/')[1]) || 0, primeira = await r.json();
+      const resto = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(total / 1000) - 1) }, (_, i) => pedir(url((i + 1) * 1000))));
+      return primeira.concat(...resto);
+    };
+    const [clientes, titulos, contatos] = await Promise.all([
+      todos('cob_clientes', 'codigo,nome,telefone,sem_cobranca', 'codigo'),
+      todos('cob_titulos', 'cliente,numero,vencimento,valor,pago_em,valor_pago&saiu_em=is.null', 'id'), // titles that left the HighSoft report stay in the DB, not on screen
+      todos('cob_contatos', 'id,cliente,quando,canal,resultado,promessa_em,obs', 'id'),
+    ]);
+    // numeric columns may arrive as text; sums must never concatenate
+    titulos.forEach((t) => { t.valor = Number(t.valor) || 0; if (t.valor_pago != null) t.valor_pago = Number(t.valor_pago) || 0; });
     return { clientes, titulos, contatos };
   },
   async registrarContato(c) {
