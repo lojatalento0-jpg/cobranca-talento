@@ -37,6 +37,17 @@ export function reacao(contatos) {
   const respondeu = contatos.length ? 1 - (por.sem_resposta || 0) / contatos.length : null;
   return { total: contatos.length, por, respondeu, ultimo: ordenados[0] || null };
 }
+// Ready-to-send WhatsApp text (the cashier presses send; nothing is sent by the app). null = nothing open.
+export function mensagemWhats(nome, titulos, hoje) {
+  const abertos = titulos.filter((t) => !t.pago_em), vencidos = abertos.filter((t) => t.vencimento < hoje);
+  if (!abertos.length) return null;
+  const pn = String(nome || '').trim().split(/\s+/)[0].toLowerCase().replace(/^./, (c) => c.toUpperCase());
+  const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), br = (d) => d.split('-').reverse().join('/');
+  const soma = (l) => l.reduce((s, t) => s + t.valor, 0), ini = `Olá, ${pn}! Aqui é da Loja Talento.`, fim = 'Qualquer dúvida, estamos à disposição.';
+  if (vencidos.length) return `${ini} Consta em aberto conosco o valor de *${brl(soma(vencidos))}*, vencido desde *${br(vencidos.map((t) => t.vencimento).sort()[0])}*. Podemos combinar o pagamento? ${fim}`;
+  const prox = abertos.map((t) => t.vencimento).sort()[0];
+  return `${ini} Passando para lembrar que o valor de *${brl(soma(abertos.filter((t) => t.vencimento === prox)))}* vence em *${br(prox)}*. ${fim}`;
+}
 // Today's call list: overdue first (most days), then promises due today or earlier. Excluded clients never appear.
 export function listaDoDia(clientes, titulos, contatos, hoje) {
   const T = agrupar(titulos), K = agrupar(contatos);

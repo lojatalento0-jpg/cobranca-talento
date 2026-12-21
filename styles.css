@@ -31,6 +31,7 @@ table{width:100%;border-collapse:collapse;font-size:14px;background:#fff}td,th{p
 /* UI/UX rule: touch targets >= 44px */
 .filtros button,.topo button,.voltar,.abas button,form.contato button,form.contato input,form.contato select,.login input,.busca{min-height:44px}
 h1:focus{outline:none}
+.zap{display:flex;align-items:center;justify-content:center;min-height:48px;margin:10px 0;border-radius:10px;background:#1f8a4c;color:#fff;font-weight:700;text-decoration:none}
 .filtros button,.topo button{min-width:44px}
 
 .aprendeu{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0}.aprendeu h2{margin:0 0 8px;font-size:16px}.aprendeu ul{margin:8px 0 0;padding-left:18px;font-size:14px}

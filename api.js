@@ -28,13 +28,13 @@ const hoje = iso(new Date());
 const somar = (n) => iso(new Date(Date.now() + n * 86400000));
 const DEMO = {
   clientes: [
-    { codigo: '1001', nome: 'Construtora Exemplo A', telefone: '(48) 90000-0001' },
-    { codigo: '1002', nome: 'Pedreiro Exemplo B', telefone: '(48) 90000-0002' },
-    { codigo: '1003', nome: 'Reformas Exemplo C', telefone: '(48) 90000-0003' },
-    { codigo: '1004', nome: 'Obras Exemplo D', telefone: '(48) 90000-0004' },
-    { codigo: '1005', nome: 'Marcenaria Exemplo E', telefone: '(48) 90000-0005' },
-    { codigo: '1006', nome: 'Instalações Exemplo F', telefone: '(48) 90000-0006' },
-    { codigo: '1007', nome: 'Hidráulica Exemplo G', telefone: '(48) 90000-0007' },
+    { codigo: '1001', nome: 'Construtora Exemplo A', telefone: '554890000001' },
+    { codigo: '1002', nome: 'Pedreiro Exemplo B', telefone: '554890000002' },
+    { codigo: '1003', nome: 'Reformas Exemplo C', telefone: '554890000003' },
+    { codigo: '1004', nome: 'Obras Exemplo D', telefone: '554890000004' },
+    { codigo: '1005', nome: 'Marcenaria Exemplo E', telefone: '554890000005' },
+    { codigo: '1006', nome: 'Instalações Exemplo F', telefone: '554890000006' },
+    { codigo: '1007', nome: 'Hidráulica Exemplo G', telefone: '554890000007' },
   ],
   titulos: [
     ...[-40, -70, -100].map((d, i) => ({ cliente: '1001', numero: 'A' + i, vencimento: somar(d), pago_em: somar(d - 3), valor: 800 })),

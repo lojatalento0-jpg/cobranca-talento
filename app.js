@@ -1,5 +1,5 @@
-import { api } from './api.js?v=5'; // same ?v= on every file: bump all together on publish
-import { FAIXAS, perfil, situacao, reacao, listaDoDia, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, JANELA } from './logica.js?v=5';
+import { api } from './api.js?v=6'; // same ?v= on every file: bump all together on publish
+import { FAIXAS, perfil, situacao, reacao, listaDoDia, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, JANELA, mensagemWhats } from './logica.js?v=6';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -67,11 +67,19 @@ function telaResumo() {
     ${lista('Estão piorando', 'Costumavam pagar em dia e passaram de 7 dias de atraso.', g.piorando)}
     <h2>Maiores devedores em atraso (${g.maiores.length})</h2>${g.maiores.map(({ c, valor }) => cartao(resumo(c)).replace('<span class="mini">', `<span class="mini">Em atraso: <b>${brl(valor)}</b> · `)).join('') || '<p class="mini">Ninguém.</p>'}`;
 }
+const fone = (n) => { const m = String(n || '').match(/^55(\d\d)(\d{4,5})(\d{4})$/); return m ? `(${m[1]}) ${m[2]}-${m[3]}` : n || 'sem telefone'; };
+function zap(c, t) {
+  const msg = mensagemWhats(c.nome, t, api.hoje);
+  if (!msg) return '';
+  if (!/^55\d{10,11}$/.test(c.telefone || '')) return '<p class="mini">Sem WhatsApp cadastrado na Carteira.</p>';
+  return `<a class="zap" id="zap" href="https://wa.me/${c.telefone}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener noreferrer">Cobrar pelo WhatsApp</a>`;
+}
 function telaFicha(cod) {
   const c = D.clientes.find((x) => x.codigo === cod), { t, k } = por(cod), { s, p, r } = resumo(c);
   const contatos = [...k].sort((a, b) => Date.parse(b.quando) - Date.parse(a.quando));
   return `<button class="voltar" id="voltar">← Voltar</button><h1 tabindex="-1">${esc(c.nome)}</h1>
-    <p class="sub">${esc(c.telefone || 'sem telefone')} · código ${esc(c.codigo)}</p>
+    <p class="sub">${esc(fone(c.telefone))} · código ${esc(c.codigo)}</p>
+    ${zap(c, t)}
     <p>${p ? chip(p.faixa, 'Costuma pagar: ') + `<span class="mini">${p.n} título(s) pagos, mediana ${p.mediana}d</span>` : '<span class="chip">Sem histórico de pagamento</span>'}</p>
     <p>${s.qtd ? `Em aberto: <b>${brl(s.aberto)}</b> (${s.qtd} título(s)), maior atraso ${Math.max(s.atraso, 0)}d ${chip(s.faixa)}` : 'Nada em aberto.'}</p>
     <p class="mini">Reação às cobranças: ${r.total ? `${r.total} contato(s), respondeu em ${Math.round(r.respondeu * 100)}%; ` + Object.entries(r.por).map(([x, n]) => `${RESULTADOS[x]}: ${n}`).join(', ') : 'ainda sem cobranças registradas.'}</p>
@@ -101,6 +109,7 @@ function desenhar() {
   if ($('#busca')) { let t; $('#busca').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { busca = e.target.value; $('#lista').innerHTML = listaClientes(); }, 150); }; }
   if (ficha) {
     $('#voltar').onclick = () => history.back();
+    if ($('#zap')) $('#zap').onclick = () => { const f = $('#form'); f.canal.value = 'whatsapp'; f.resultado.value = 'sem_resposta'; $('#aviso').textContent = 'Depois de enviar, ajuste o resultado e toque em Salvar.'; }; // opened WhatsApp: the contact form is ready to record it
     $('#form').onsubmit = salvar;
   }
 }
