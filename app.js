@@ -1,5 +1,5 @@
-import { api } from './api.js?v=6'; // same ?v= on every file: bump all together on publish
-import { FAIXAS, perfil, situacao, reacao, listaDoDia, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, JANELA, mensagemWhats } from './logica.js?v=6';
+import { api } from './api.js?v=7'; // same ?v= on every file: bump all together on publish
+import { FAIXAS, perfil, situacao, reacao, listaDoDia, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, JANELA, mensagemWhats } from './logica.js?v=7';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -94,7 +94,9 @@ function telaFicha(cod) {
     <h2>Títulos</h2><table><tr><th>Título</th><th>Vence</th><th>Valor</th><th>Pago em</th></tr>${[...t].sort((a, b) => b.vencimento.localeCompare(a.vencimento)).map((x) => `<tr><td>${esc(x.numero)}</td><td>${data(x.vencimento)}</td><td>${brl(x.valor)}</td><td>${data(x.pago_em)}</td></tr>`).join('')}</table>`;
 }
 
+let saindo = false;
 function login() {
+  if (saindo) return;
   $('.abas').hidden = true; // tabs only after login
   $('#main').innerHTML = `<form class="login" id="login"><h1>Entrar</h1><input name="email" type="email" placeholder="E-mail" aria-label="E-mail" autocomplete="username" required><input name="senha" type="password" placeholder="Senha" aria-label="Senha" autocomplete="current-password" required><button>Entrar</button><div id="msg" role="alert"></div></form>`;
   $('#login').onsubmit = async (e) => {
@@ -104,6 +106,7 @@ function login() {
 }
 let rolagem = 0; // list scroll position, restored when coming back from a client
 function desenhar() {
+  if (saindo) return;
   $('#main').innerHTML = ficha ? telaFicha(ficha) : aba === 'hoje' ? telaHoje() : aba === 'resumo' ? telaResumo() : telaClientes();
   document.querySelectorAll('.abas button').forEach((b) => { const a = b.dataset.v === aba && !ficha; b.classList.toggle('ativa', a); a ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
   if ($('#busca')) { let t; $('#busca').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { busca = e.target.value; $('#lista').innerHTML = listaClientes(); }, 150); }; }
@@ -142,10 +145,13 @@ async function iniciar() {
   $('.abas').hidden = false;
   const gravar = location.search.includes('gravar'); // ?gravar hides the preview banner for screen recording
   $('#modo').textContent = api.ao_vivo || gravar ? '' : 'prévia'; $('#demo').hidden = api.ao_vivo || gravar; $('#atualizar').hidden = false; $('#sair').hidden = !api.ao_vivo;
-  try { D = await api.carregar(); indexar(); ficha = daHash(); desenhar(); } catch (err) { $('#main').innerHTML = `<div class="erro">${esc(err.message)}</div>`; if (!api.logado()) login(); }
+  try { D = await api.carregar(); indexar(); ficha = daHash(); desenhar(); } catch (err) { if (saindo) return; $('#main').innerHTML = `<div class="erro">${esc(err.message)}</div>`; if (!api.logado()) login(); }
 }
 document.querySelectorAll('.abas button').forEach((b) => { b.onclick = () => { aba = b.dataset.v; if (ficha) history.replaceState(null, '', location.pathname + location.search); ficha = null; desenhar(); scrollTo(0, 0); }; });
 $('#atualizar').onclick = iniciar;
-// Shared cashier computer: logging out clears the stored session.
-$('#sair').onclick = () => { api.sair(); D = { clientes: [], titulos: [], contatos: [] }; indexar(); ficha = null; aba = 'hoje'; filtro = busca = ''; history.replaceState(null, '', location.pathname + location.search); $('#sair').hidden = $('#atualizar').hidden = true; login(); };
+// Shared cashier computer: Sair clears the screen at once and reloads, so no pending answer can draw client data again.
+$('#sair').onclick = async () => {
+  saindo = true; $('.abas').hidden = $('#sair').hidden = $('#atualizar').hidden = true; $('#main').innerHTML = '<p role="status">Saindo…</p>';
+  await api.sair(); history.replaceState(null, '', location.pathname + location.search); location.reload();
+};
 api.logado() ? iniciar() : login();

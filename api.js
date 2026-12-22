@@ -7,19 +7,55 @@ try { sessao = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { sessao
 const guardar = (v) => { sessao = v; v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); };
 const H = () => ({ apikey: CFG.publishableKey, Authorization: 'Bearer ' + (sessao?.access_token || CFG.publishableKey), 'Content-Type': 'application/json' });
 
-const rede = async (url, opcoes) => { try { return await fetch(url, opcoes); } catch { throw new Error('Sem conexão com o servidor. Confira a internet e tente de novo.'); } };
+const SEM_REDE = 'Sem conexão com o servidor. Confira a internet e tente de novo.';
+const rede = async (url, opcoes) => { try { return await fetch(url, opcoes); } catch { throw new Error(SEM_REDE); } };
+const trocar = (refresh_token) => rede(CFG.url + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { apikey: CFG.publishableKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token }) });
+
+// localStorage is the truth: the Portal or another tab may log out, renew, or log another person in.
+const lida = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } };
+const quem = (s) => (s ? s.user?.id ?? '?' : null);
+// Every request belongs to the person who started it: if the stored session is no longer theirs, stop and reload.
+// Nobody logged in anymore (Sair, expired session): only stop; a reload would cut the server logout short.
+const conferir = (dono) => {
+  const atual = lida();
+  if (quem(atual) !== dono) { if (sessao || atual) location.reload(); throw new Error('A sessão mudou. Abra a página de novo.'); }
+  sessao = atual;
+};
+if (ao_vivo) {
+  const recarregar = () => { if (quem(lida()) !== quem(sessao)) location.reload(); };
+  addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) recarregar(); });
+  addEventListener('pageshow', (e) => { if (e.persisted) recarregar(); }); // page restored from the back/forward cache
+}
+
 let renovando = null; // parallel requests share one refresh: the refresh token is single-use
-const renovar = () => renovando ||= (async () => {
-  const n = await rede(CFG.url + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { apikey: CFG.publishableKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: sessao.refresh_token }) });
-  if (!n.ok) { guardar(null); throw new Error('Sessão expirada. Entre novamente.'); }
-  guardar(await n.json());
+const renovar = (dono) => renovando ||= (async () => {
+  const enviado = sessao.refresh_token, n = await trocar(enviado);
+  const nova = n.ok ? await n.json().catch(() => { throw new Error(SEM_REDE); }) : null; // body first: no await between the check and the write
+  conferir(dono);
+  if (sessao.refresh_token !== enviado) return; // another tab of the same person renewed first: theirs wins
+  guardar(nova);
+  if (!nova) throw new Error('Sessão expirada. Entre novamente.');
 })().finally(() => { renovando = null; });
 
-async function resposta(caminho, opcoes = {}, tentar = true) {
-  const r = await rede(CFG.url + caminho, { ...opcoes, headers: { ...H(), ...opcoes.headers } });
-  if (r.status === 401 && sessao && tentar) { await renovar(); return resposta(caminho, opcoes, false); }
+async function resposta(caminho, opcoes = {}) {
+  const dono = quem(sessao); conferir(dono);
+  const token = sessao?.access_token, enviar = () => rede(CFG.url + caminho, { ...opcoes, headers: { ...H(), ...opcoes.headers } });
+  let r = await enviar();
+  if (r.status === 401 && token) {
+    conferir(dono);
+    if (sessao.access_token === token) await renovar(dono); // otherwise it was already renewed meanwhile
+    conferir(dono);
+    r = await enviar();
+  }
   if (!r.ok) throw new Error('Acesso negado ou servidor indisponível (' + r.status + ').');
   return r;
+}
+// Ends this device's session on the server, not the other devices of the same login.
+async function encerrar(s) {
+  const fim = (token) => rede(CFG.url + '/auth/v1/logout?scope=local', { method: 'POST', keepalive: true, headers: { apikey: CFG.publishableKey, Authorization: 'Bearer ' + token } });
+  if (![401, 403].includes((await fim(s.access_token)).status)) return;
+  const n = await trocar(s.refresh_token); // access token expired (1h): renew once just to be able to end it
+  if (n.ok) await fim((await n.json()).access_token);
 }
 const pedir = async (caminho, opcoes) => { const t = await (await resposta(caminho, opcoes)).text(); return t ? JSON.parse(t) : null; };
 
@@ -70,9 +106,11 @@ export const api = {
     const r = await fetch(CFG.url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: CFG.publishableKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: senha }) });
     if (!r.ok) throw new Error('Login não aceito.'); guardar(await r.json());
   },
-  sair() { // also ends the session on the server, so a copied token stops working (shared cashier PC)
-    if (ao_vivo && sessao) fetch(CFG.url + '/auth/v1/logout', { method: 'POST', headers: H() }).catch(() => {});
-    guardar(null);
+  // Local logout is immediate; the server gets up to 3 s. The caller reloads the page afterwards.
+  async sair() {
+    const s = lida(), minha = quem(s) === quem(sessao), fim = minha ? s : sessao;
+    if (minha) guardar(null); else sessao = null; // never erase another person's session
+    if (ao_vivo && fim) await Promise.race([encerrar(fim).catch(() => {}), new Promise((ok) => setTimeout(ok, 3000))]);
   },
   hoje,
   async carregar() {
