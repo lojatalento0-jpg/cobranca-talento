@@ -1,5 +1,5 @@
-import { api } from './api.js?v=7'; // same ?v= on every file: bump all together on publish
-import { FAIXAS, perfil, situacao, reacao, listaDoDia, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, JANELA, mensagemWhats } from './logica.js?v=7';
+import { api } from './api.js?v=8'; // same ?v= on every file: bump all together on publish
+import { FAIXAS, perfil, situacao, reacao, listaDoDia, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, JANELA, mensagemWhats } from './logica.js?v=8';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

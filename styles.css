@@ -4,6 +4,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-ap
 button,input,select,textarea{font:inherit}button{cursor:pointer}
 :focus-visible{outline:3px solid #1a5ccc;outline-offset:2px}
 .topo{background:#141414;color:#fff;display:flex;align-items:center;gap:12px;padding:14px 18px}.topo span{margin-left:auto;font-size:12px;color:#bbb}
+.topo a{display:flex;align-items:center;min-height:44px;color:#fff;font-weight:600;white-space:nowrap;text-decoration:none}.topo :focus-visible{outline-color:#fff}
 .topo button{margin-left:4px;background:none;border:1px solid #555;color:#fff;border-radius:8px;padding:4px 10px}
 .demo{background:#fff2c7;padding:8px 18px;font-size:14px}
 .abas{display:flex;gap:8px;padding:12px 18px;max-width:900px;margin:auto}
