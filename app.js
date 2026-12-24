@@ -1,5 +1,5 @@
-import { api } from './api.js?v=8'; // same ?v= on every file: bump all together on publish
-import { FAIXAS, perfil, situacao, reacao, listaDoDia, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, JANELA, mensagemWhats } from './logica.js?v=8';
+import { api } from './api.js?v=9'; // same ?v= on every file: bump all together on publish
+import { FAIXAS, perfil, situacao, reacao, listaDoDia, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, JANELA, mensagemWhats, dias } from './logica.js?v=9';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -74,6 +74,12 @@ function zap(c, t) {
   if (!/^55\d{10,11}$/.test(c.telefone || '')) return '<p class="mini">Sem WhatsApp cadastrado na Carteira.</p>';
   return `<a class="zap" id="zap" href="https://wa.me/${c.telefone}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener noreferrer">Cobrar pelo WhatsApp</a>`;
 }
+// Each open title under the total, oldest first; same titles as the sum above.
+function abertos(t) {
+  const quando = (x) => { const d = dias(api.hoje, x.vencimento); return x.valor < 0 ? `Crédito de ${data(x.vencimento)}` : d > 0 ? `Venceu ${data(x.vencimento)}, há ${d} ${d === 1 ? 'dia' : 'dias'}` : d ? `Vence ${data(x.vencimento)}` : 'Vence hoje'; };
+  const l = t.filter((x) => !x.pago_em).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+  return l.length ? `<div class="bloco titulos">${l.map((x) => `<div class="rl"><span>${quando(x)}<small class="mini">Título ${esc(x.numero)}</small></span><b>${brl(x.valor)}</b></div>`).join('')}</div>` : '';
+}
 function telaFicha(cod) {
   const c = D.clientes.find((x) => x.codigo === cod), { t, k } = por(cod), { s, p, r } = resumo(c);
   const contatos = [...k].sort((a, b) => Date.parse(b.quando) - Date.parse(a.quando));
@@ -82,6 +88,7 @@ function telaFicha(cod) {
     ${zap(c, t)}
     <p>${p ? chip(p.faixa, 'Costuma pagar: ') + `<span class="mini">${p.n} título(s) pagos, mediana ${p.mediana}d</span>` : '<span class="chip">Sem histórico de pagamento</span>'}</p>
     <p>${s.qtd ? `Em aberto: <b>${brl(s.aberto)}</b> (${s.qtd} título(s)), maior atraso ${Math.max(s.atraso, 0)}d ${chip(s.faixa)}` : 'Nada em aberto.'}</p>
+    ${abertos(t)}
     <p class="mini">Reação às cobranças: ${r.total ? `${r.total} contato(s), respondeu em ${Math.round(r.respondeu * 100)}%; ` + Object.entries(r.por).map(([x, n]) => `${RESULTADOS[x]}: ${n}`).join(', ') : 'ainda sem cobranças registradas.'}</p>
     ${aprendeu(t, k, s, p)}
     <form class="contato" id="form"><strong>Registrar cobrança</strong>

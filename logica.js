@@ -7,7 +7,7 @@ export const FAIXAS = {
   mais30: { rotulo: 'Mais de 30 dias', cor: 'vermelho' },
 };
 const DIA = 86400000;
-const dias = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / DIA); // a - b, ISO dates
+export const dias = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / DIA); // a - b, ISO dates
 // One pass per client instead of scanning every title for every client (1.5k clients x 10k titles).
 export const agrupar = (lista) => { const m = new Map(); lista.forEach((x) => { if (!m.has(x.cliente)) m.set(x.cliente, []); m.get(x.cliente).push(x); }); return m; };
 export const faixaDe = (d) => d < 0 ? 'adiantado' : d === 0 ? 'no_dia' : d <= 7 ? 'ate7' : d <= 30 ? 'de8a30' : 'mais30';

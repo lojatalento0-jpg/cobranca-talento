@@ -42,3 +42,4 @@ h1:focus{outline:none}
 .ponto{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:#999}.ponto.verde{background:var(--verde)}.ponto.amarelo{background:var(--amarelo)}.ponto.laranja{background:var(--laranja)}.ponto.vermelho{background:var(--vermelho)}
 h2{font-size:17px;margin:16px 0 6px}
 .busca{width:100%;min-height:44px;padding:10px 12px;border:1px solid #bbb;border-radius:10px;margin:0 0 10px}
+.titulos{margin-bottom:12px}.titulos small{display:block}.titulos .rl b{white-space:nowrap}.titulos .rl:last-child{border-bottom:0}
