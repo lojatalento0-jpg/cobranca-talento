@@ -8,6 +8,8 @@ export const FAIXAS = {
 };
 const DIA = 86400000;
 export const dias = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / DIA); // a - b, ISO dates
+const cent = (v) => Math.round(v * 100) / 100 + 0; // + 0: no "-0", which prints as -R$ 0,00
+const aberto = (t) => !t.pago_em && !t.saiu_em; // saiu_em: left HighSoft's open report, receipt not loaded yet
 // One pass per client instead of scanning every title for every client (1.5k clients x 10k titles).
 export const agrupar = (lista) => { const m = new Map(); lista.forEach((x) => { if (!m.has(x.cliente)) m.set(x.cliente, []); m.get(x.cliente).push(x); }); return m; };
 export const faixaDe = (d) => d < 0 ? 'adiantado' : d === 0 ? 'no_dia' : d <= 7 ? 'ate7' : d <= 30 ? 'de8a30' : 'mais30';
@@ -15,6 +17,9 @@ export const faixaDe = (d) => d < 0 ? 'adiantado' : d === 0 ? 'no_dia' : d <= 7 
 const mediana = (v) => [...v].sort((x, y) => x - y)[(v.length - 1) >> 1];
 const maisRecente = (a, b) => Date.parse(b.quando) - Date.parse(a.quando); // timestamps may carry different offsets
 export const JANELA = 90; // "Cobrar hoje" only lists debts up to 90 days late (user, 2026-12-19); older ones are "dívidas antigas"
+export const PAUSA = 3; // days off the list after a contact
+const ESCRITORIO = 1825; // 5 years late: the owner sends it to the law office (billing sheet, 2026-11-24)
+export const FORA = /\(ADV|FALEC|MEMOR/i; // marks in the HighSoft name: with the law office, or deceased (same rule as the billing sheet)
 
 // How the client usually pays: median delay of received titles. null = no history yet.
 export function perfil(titulos) {
@@ -23,11 +28,23 @@ export function perfil(titulos) {
   const m = mediana(atrasos);
   return { faixa: faixaDe(m), mediana: m, n: atrasos.length };
 }
-// Where the client stands today: worst open overdue title. Not yet due = null.
+// Where the client stands today, with the billing sheet's math: titles due until today (or the next due date, when none is),
+// 1% a month simple interest by the day from the 2nd day late. Return credits (negative titles) pay the oldest debts first.
 export function situacao(titulos, hoje) {
-  const abertos = titulos.filter((t) => !t.pago_em);
-  const atraso = Math.max(-9999, ...abertos.map((t) => dias(hoje, t.vencimento)));
-  return { aberto: abertos.reduce((s, t) => s + t.valor, 0), qtd: abertos.length, atraso, faixa: abertos.length && atraso > 0 ? faixaDe(atraso) : null };
+  const abertos = titulos.filter(aberto).sort((a, b) => dias(a.vencimento, b.vencimento)), dividas = abertos.filter((t) => t.valor > 0);
+  const soma = (l) => l.reduce((x, t) => x + t.valor, 0), ate = dividas[0]?.vencimento > hoje ? dividas[0].vencimento : hoje;
+  const credito = -soma(abertos.filter((t) => t.valor < 0 && t.vencimento <= ate));
+  const s = { aberto: cent(soma(abertos)), qtd: dividas.length, desde: null, atrasoJanela: 0, cobrar: 0, juros: 0, credito, aVencer: cent(soma(abertos.filter((t) => t.vencimento > ate))) };
+  let resto = credito;
+  dividas.filter((t) => t.vencimento <= ate).forEach((t) => {
+    const d = dias(hoje, t.vencimento), juros = d > 1 ? t.valor * 0.01 / 30 * d : 0, falta = t.valor + juros - resto;
+    s.juros += juros; resto = Math.max(0, -falta);
+    if (falta < 0.005) return; // covered by the credit
+    s.cobrar += falta; s.desde ??= t.vencimento;
+    if (d <= JANELA) s.atrasoJanela = Math.max(s.atrasoJanela, d); // only debts inside the window count for the list
+  });
+  const atraso = s.desde ? dias(hoje, s.desde) : 0;
+  return { ...s, cobrar: cent(s.cobrar), juros: cent(s.juros), atraso, faixa: atraso > 0 ? faixaDe(atraso) : null };
 }
 // Reaction: contacts by result, last contact. Learning from the history of charges.
 export function reacao(contatos) {
@@ -37,28 +54,40 @@ export function reacao(contatos) {
   const respondeu = contatos.length ? 1 - (por.sem_resposta || 0) / contatos.length : null;
   return { total: contatos.length, por, respondeu, ultimo: ordenados[0] || null };
 }
-// Ready-to-send WhatsApp text (the cashier presses send; nothing is sent by the app). null = nothing open.
-export function mensagemWhats(nome, titulos, hoje) {
-  const abertos = titulos.filter((t) => !t.pago_em), vencidos = abertos.filter((t) => t.vencimento < hoje);
-  if (!abertos.length) return null;
-  const pn = String(nome || '').trim().split(/\s+/)[0].toLowerCase().replace(/^./, (c) => c.toUpperCase());
-  const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), br = (d) => d.split('-').reverse().join('/');
-  const soma = (l) => l.reduce((s, t) => s + t.valor, 0), ini = `Olá, ${pn}! Aqui é da Loja Talento.`, fim = 'Qualquer dúvida, estamos à disposição.';
-  if (vencidos.length) return `${ini} Consta em aberto conosco o valor de *${brl(soma(vencidos))}*, vencido desde *${br(vencidos.map((t) => t.vencimento).sort()[0])}*. Podemos combinar o pagamento? ${fim}`;
-  const prox = abertos.map((t) => t.vencimento).sort()[0];
-  return `${ini} Passando para lembrar que o valor de *${brl(soma(abertos.filter((t) => t.vencimento === prox)))}* vence em *${br(prox)}*. ${fim}`;
+// Store texts (billing sheet, tab Configurações), each from its first day late on. Change them there and here together.
+const LEMBRAR = (quando) => `Olá, *{nome}*! Tudo bem? 😊\n\nEsta é uma mensagem da Loja Talento para lembrar que seu pagamento no valor de *{valor}* vence ${quando}, referente à sua compra.\n\nVocê pode pagar aqui na loja ou pelo Pix *{pix}*. Em caso de dúvidas, entre em contato conosco. Estamos à disposição!\n\nAgradecemos pela preferência.\n\n_*Se o pagamento já foi realizado, pedimos que desconsidere este aviso*_`;
+export const TEXTOS = [
+  [15, 'Olá, *{nome}*, tudo bem?\n\nAqui é da Loja Talento. Seu pagamento está em aberto desde *{vencimento}*. O valor atualizado até hoje, já com juros, é de *{valor}*.\n\nQueremos te ajudar a resolver: podemos combinar um parcelamento que caiba no seu bolso. Qual seria a melhor forma para você?\n\nEstamos à disposição!'],
+  [8, 'Olá, *{nome}*, tudo bem?\n\nAqui é da Loja Talento. Seu pagamento está em aberto desde *{vencimento}*. O valor atualizado até hoje, já com juros, é de *{valor}*.\n\nConsegue nos informar uma data para acertar? Pode ser aqui na loja ou pelo Pix *{pix}*.\n\nEstamos à disposição!'],
+  [1, 'Olá, *{nome}*! Tudo bem? 😊\n\nAqui é da Loja Talento. Identificamos que o pagamento com vencimento em *{vencimento}* ainda está em aberto. O valor atualizado até hoje, já com juros, é de *{valor}*. Pode ter sido só um esquecimento!\n\nVocê pode pagar aqui na loja ou pelo Pix *{pix}*. Se já pagou, nos avise que conferimos aqui.\n\nAgradecemos pela preferência.'],
+  [0, LEMBRAR('*hoje*')],
+  [-Infinity, LEMBRAR('em *{vencimento}*')],
+];
+export const PROMESSA_HOJE = 'Bom dia, *{nome}*! Tudo bem? 😊\n\nAqui é da Loja Talento. Passando para lembrar do nosso combinado de pagamento para hoje, no valor atualizado de *{valor}*.\n\nVocê pode pagar aqui na loja ou pelo Pix *{pix}*. Assim que pagar, se puder, nos mande o comprovante por aqui.\n\nMuito obrigado!';
+const EMPRESA = /LTDA|EIRELI| ME$|S\/A|S\.A\.|COOPERATIVA|IGREJA|CONSTRUTORA|INDUSTRIA|COMERCIO|MOVEIS|FARMACIA|ASSOCIA|CONDOMINIO/; // called by the full name, a person by the first
+// Ready-to-send WhatsApp text (the cashier presses send; nothing is sent by the app). null = nothing to charge, or a case for the law office.
+export function mensagemWhats(nome, s, pix, prometeuHoje) {
+  if (!s.desde || s.cobrar < 1 || s.atraso >= ESCRITORIO) return null;
+  const n = String(nome || '').trim().toUpperCase(), v = {
+    nome: (EMPRESA.test(n) ? n : n.split(/\s+/)[0]).toLowerCase().replace(/(^|\P{L})\p{L}/gu, (c) => c.toUpperCase()),
+    valor: s.cobrar.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), vencimento: s.desde.split('-').reverse().join('/'), pix,
+  };
+  return (prometeuHoje ? PROMESSA_HOJE : TEXTOS.find(([de]) => s.atraso >= de)[1]).replace(/\{(\w+)\}/g, (_, k) => v[k]);
 }
-// Today's call list: overdue first (most days), then promises due today or earlier. Excluded clients never appear.
+// After a contact the client waits: until the promised day if it was still ahead, otherwise PAUSA days. volta = day back on the list; null = never charged.
+export function espera(contatos) {
+  const ord = [...contatos].sort(maisRecente), promessa = ord.find((c) => c.promessa_em)?.promessa_em || null; // latest promise made
+  if (!ord.length) return { volta: null, promessa };
+  const dia = diaLocal(ord[0].quando);
+  return { volta: promessa > dia ? promessa : add(dia, ord[0].promessa_em ? 1 : PAUSA), promessa };
+}
+// Today's call list: promised for today first, then the most days late. Excluded clients never appear; the ones waiting are only counted.
 export function listaDoDia(clientes, titulos, contatos, hoje) {
   const T = agrupar(titulos), K = agrupar(contatos);
-  return clientes.filter((c) => !c.sem_cobranca).map((c) => {
-    const t = T.get(c.codigo) || [], k = K.get(c.codigo) || [];
-    const s = situacao(t, hoje), r = reacao(k);
-    // only debts inside the window count here; a client with an old debt AND a recent one still shows up
-    const atrasoJanela = Math.max(0, ...t.filter((x) => !x.pago_em).map((x) => dias(hoje, x.vencimento)).filter((d) => d <= JANELA));
-    const promessa = [...k].filter((x) => x.resultado === 'prometeu' && x.promessa_em).sort(maisRecente)[0]?.promessa_em || null; // latest promise made
-    return { cliente: c, ...s, atrasoJanela, perfil: perfil(t), reacao: r, promessa };
-  }).filter((x) => x.atrasoJanela > 0 && (!x.promessa || x.promessa < hoje)).sort((a, b) => b.atrasoJanela - a.atrasoJanela);
+  const todos = clientes.filter((c) => !c.sem_cobranca).map((c) => ({ cliente: c, ...situacao(T.get(c.codigo) || [], hoje), ...espera(K.get(c.codigo) || []) }))
+    .filter((x) => x.atrasoJanela > 0 && x.cobrar >= 1); // R$ 1 minimum, as in the billing sheet
+  const lista = todos.filter((x) => !(x.volta > hoje)).sort((a, b) => (b.promessa === hoje) - (a.promessa === hoje) || b.atrasoJanela - a.atrasoJanela);
+  return { lista, esperando: todos.length - lista.length };
 }
 
 // ---- Learning from the client (rule-based, explainable; no AI) ----
@@ -70,13 +99,13 @@ const ROT = { whatsapp: 'WhatsApp', telefone: 'telefone', pessoalmente: 'pessoal
 export const rotuloCanal = (c) => ROT[c] || c;
 const NOMES_DIA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
-// Promise kept = a title of the client was paid between the contact and promised date + TOL.
+// Promise kept = a title of the client was paid (or left the open report) between the contact and promised date + TOL.
 export function promessas(contatos, titulos, hoje) {
   const r = { feitas: 0, cumpridas: 0, quebradas: 0, pendentes: 0 };
   contatos.filter((c) => c.promessa_em && c.resultado === 'prometeu').forEach((c) => {
     const ini = diaLocal(c.quando), fim = add(c.promessa_em, TOL);
     r.feitas++;
-    if (titulos.some((t) => t.pago_em && t.pago_em >= ini && t.pago_em <= fim)) r.cumpridas++;
+    if (titulos.some((t) => { const d = t.pago_em || t.saiu_em; return d && d >= ini && d <= fim; })) r.cumpridas++;
     else if (hoje > fim) r.quebradas++; else r.pendentes++;
   });
   return r;
@@ -109,34 +138,48 @@ export function sugestao({ s, p, pr, k }) {
   const ultimos = [...k].sort(maisRecente).slice(0, 3);
   const canal = melhorCanal(k);
   let acao, motivo;
-  if (s.atraso > 30) [acao, motivo] = ['Decisão do dono: conversar pessoalmente ou enviar ao escritório', `${s.atraso} dias de atraso`];
+  if (s.atraso < 0 && !(s.cobrar < 1) && pr.cumpridas >= 2 && !pr.quebradas) [acao, motivo] = ['Só lembrar um dia antes do vencimento', `cumpriu ${pr.cumpridas} promessas`];
+  else if (!(s.atraso > 0) || s.cobrar < 1) [acao, motivo] = ['Nada a fazer agora', s.atraso > 0 ? 'falta menos de R$ 1,00' : 'sem atraso'];
+  else if (s.atraso >= ESCRITORIO) [acao, motivo] = ['Decisão do dono: enviar ao escritório', 'mais de 5 anos de atraso'];
   else if (pr.quebradas >= 2) [acao, motivo] = ['Ligar ou ir pessoalmente', `quebrou ${pr.quebradas} promessas`];
   else if (ultimos.length === 3 && ultimos.every((c) => c.resultado === 'sem_resposta' && c.canal === 'whatsapp')) [acao, motivo] = ['Trocar o WhatsApp por telefone', '3 cobranças seguidas sem resposta no WhatsApp'];
-  else if (pr.cumpridas >= 2 && pr.quebradas === 0) [acao, motivo] = ['Só lembrar um dia antes do vencimento', `cumpriu ${pr.cumpridas} promessas`];
-  else if (s.atraso > 0) [acao, motivo] = [`Cobrar por ${canal ? rotuloCanal(canal.canal) : 'WhatsApp'}`, canal ? 'é o canal que mais responde' : 'ainda sem histórico de cobranças'];
-  else [acao, motivo] = ['Nada a fazer agora', 'sem atraso'];
+  else [acao, motivo] = [`Cobrar por ${canal ? rotuloCanal(canal.canal) : 'WhatsApp'}`, canal ? 'é o canal que mais responde' : k.length ? 'nenhum canal se destacou ainda' : 'ainda sem histórico de cobranças'];
   return { acao, motivo, poucosDados: k.length < 3 };
 }
 
 // ---- Summary screen ----
 export function resumoGeral(clientes, titulos, contatos, hoje) {
-  const abertos = titulos.filter((t) => !t.pago_em), soma = (l) => l.reduce((s, t) => s + t.valor, 0);
+  const soma = (l) => l.reduce((s, t) => s + t.valor, 0);
+  // Return credits pay the client's own oldest debts first, as in situacao; one dated ahead only pays debts not yet due.
+  // Otherwise a band goes negative, or one client's credit hides what another one owes.
+  const abertos = [...agrupar(titulos.filter(aberto)).values()].flatMap((l) => {
+    let resto = 0, futuro = 0;
+    l.forEach((t) => { if (t.valor < 0) { if (t.vencimento <= hoje) resto -= t.valor; else futuro -= t.valor; } });
+    const saldos = l.filter((t) => t.valor > 0).sort((a, b) => dias(a.vencimento, b.vencimento)).map((t) => {
+      if (t.vencimento > hoje) { resto += futuro; futuro = 0; }
+      const pago = Math.min(resto, t.valor); resto -= pago; return { vencimento: t.vencimento, valor: t.valor - pago };
+    });
+    return [...saldos, { vencimento: '9999-12-31', valor: -resto - futuro }]; // what is left of the credit: on time, due on no day
+  });
   const faixa = (t) => { const a = dias(hoje, t.vencimento); return a <= 0 ? 'no_prazo' : faixaDe(a); };
   const porFaixa = {};
-  abertos.forEach((t) => { const f = faixa(t), x = porFaixa[f] || (porFaixa[f] = { valor: 0, qtd: 0 }); x.valor += t.valor; x.qtd++; });
+  abertos.forEach((t) => { const f = faixa(t), x = porFaixa[f] || (porFaixa[f] = { valor: 0 }); x.valor += t.valor; });
   const recebido = (n) => { const desde = add(hoje, -n); return titulos.filter((t) => t.pago_em && t.pago_em > desde && t.pago_em <= hoje).reduce((s, t) => s + (t.valor_pago ?? t.valor), 0); };
   const T = agrupar(titulos), K = agrupar(contatos);
-  const por = (c) => ({ t: T.get(c.codigo) || [], k: K.get(c.codigo) || [] });
-  const ativos = clientes.filter((c) => !c.sem_cobranca).map((c) => { const { t, k } = por(c); const atr = t.filter((x) => !x.pago_em && dias(hoje, x.vencimento) > 0); return { c, s: situacao(t, hoje), p: perfil(t), pr: promessas(k, t, hoje), atrasado: soma(atr), recente: atr.some((x) => dias(hoje, x.vencimento) <= JANELA) }; });
-  const antigos = ativos.filter((x) => x.atrasado > 0 && !x.recente);
+  const ativos = clientes.filter((c) => !c.sem_cobranca).map((c) => {
+    const t = T.get(c.codigo) || [], s = situacao(t, hoje), k = (K.get(c.codigo) || []).filter((x) => x.promessa_em >= s.desde); // a promise older than the open debt was about one already paid
+    return { c, s, p: perfil(t), pr: promessas(k, t, hoje) };
+  });
+  const devem = ativos.filter((x) => x.s.atraso > 0 && x.s.cobrar >= 1), antigos = devem.filter((x) => !x.s.atrasoJanela);
   return {
     porFaixa,
     venceHoje: soma(abertos.filter((t) => t.vencimento === hoje)),
     proximos7: soma(abertos.filter((t) => t.vencimento > hoje && t.vencimento <= add(hoje, 7))),
     recebido7: recebido(7), recebido30: recebido(30),
-    quebradas: ativos.filter((x) => x.pr.quebradas > 0 && x.s.qtd > 0).map((x) => x.c),
-    piorando: ativos.filter((x) => x.p && ['adiantado', 'no_dia'].includes(x.p.faixa) && x.s.atraso > 7).map((x) => x.c),
-    antigas: { qtd: antigos.length, valor: soma(antigos.flatMap((x) => por(x.c).t.filter((t) => !t.pago_em && dias(hoje, t.vencimento) > 0))) },
-    maiores: ativos.filter((x) => x.atrasado > 0).sort((a, b) => b.atrasado - a.atrasado).slice(0, 10).map((x) => ({ c: x.c, valor: x.atrasado })),
+    pagosAte: titulos.reduce((m, t) => t.pago_em > m ? t.pago_em : m, ''), // last receipt loaded: the paid report comes once a week
+    quebradas: devem.filter((x) => x.pr.quebradas > 0).map((x) => x.c),
+    piorando: devem.filter((x) => x.p && ['adiantado', 'no_dia'].includes(x.p.faixa) && x.s.atraso > 7).map((x) => x.c),
+    antigas: { qtd: antigos.length, valor: cent(antigos.reduce((v, x) => v + Math.max(0, x.s.cobrar - x.s.juros), 0)) },
+    maiores: devem.sort((a, b) => b.s.cobrar - a.s.cobrar).slice(0, 10).map((x) => x.c),
   };
 }

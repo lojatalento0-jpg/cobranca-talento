@@ -8,7 +8,8 @@ const guardar = (v) => { sessao = v; v ? localStorage.setItem(KEY, JSON.stringif
 const H = () => ({ apikey: CFG.publishableKey, Authorization: 'Bearer ' + (sessao?.access_token || CFG.publishableKey), 'Content-Type': 'application/json' });
 
 const SEM_REDE = 'Sem conexão com o servidor. Confira a internet e tente de novo.';
-const rede = async (url, opcoes) => { try { return await fetch(url, opcoes); } catch { throw new Error(SEM_REDE); } };
+const semRede = () => { throw new Error(SEM_REDE); }; // also for an answer cut in the middle
+const rede = (url, opcoes) => fetch(url, opcoes).catch(semRede);
 const trocar = (refresh_token) => rede(CFG.url + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { apikey: CFG.publishableKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token }) });
 
 // localStorage is the truth: the Portal or another tab may log out, renew, or log another person in.
@@ -30,7 +31,7 @@ if (ao_vivo) {
 let renovando = null; // parallel requests share one refresh: the refresh token is single-use
 const renovar = (dono) => renovando ||= (async () => {
   const enviado = sessao.refresh_token, n = await trocar(enviado);
-  const nova = n.ok ? await n.json().catch(() => { throw new Error(SEM_REDE); }) : null; // body first: no await between the check and the write
+  const nova = n.ok ? await n.json().catch(semRede) : null; // body first: no await between the check and the write
   conferir(dono);
   if (sessao.refresh_token !== enviado) return; // another tab of the same person renewed first: theirs wins
   guardar(nova);
@@ -47,7 +48,11 @@ async function resposta(caminho, opcoes = {}) {
     conferir(dono);
     r = await enviar();
   }
-  if (!r.ok) throw new Error('Acesso negado ou servidor indisponível (' + r.status + ').');
+  if (!r.ok) {
+    const e = await r.json().catch(() => ({})); // P0001 = plain Portuguese message written by our own database function
+    const texto = e.code === 'P0001' ? e.message : r.status === 403 ? 'Este login não tem permissão para isso. Saia e entre com outro login.' : `O servidor não respondeu direito agora (${r.status}). Tente de novo em alguns minutos.`;
+    throw Object.assign(new Error(texto), { confirmar: e.hint === 'confirmar' });
+  }
   return r;
 }
 // Ends this device's session on the server, not the other devices of the same login.
@@ -57,7 +62,7 @@ async function encerrar(s) {
   const n = await trocar(s.refresh_token); // access token expired (1h): renew once just to be able to end it
   if (n.ok) await fim((await n.json()).access_token);
 }
-const pedir = async (caminho, opcoes) => { const t = await (await resposta(caminho, opcoes)).text(); return t ? JSON.parse(t) : null; };
+const pedir = async (caminho, opcoes) => { const t = await (await resposta(caminho, opcoes)).text().catch(semRede); return t ? JSON.parse(t) : null; };
 
 const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); // local date, not UTC
 const hoje = iso(new Date());
@@ -87,6 +92,7 @@ const DEMO = {
     ...[-45, -75, -3].map((d, i) => ({ cliente: '1007', numero: 'G' + i, vencimento: somar(d), pago_em: somar(d), valor: 380 })),
     { cliente: '1007', numero: 'G9', vencimento: somar(-10), pago_em: null, valor: 450 },
     { cliente: '1001', numero: 'A8', vencimento: somar(-5), pago_em: somar(-5), valor: 900 },
+    { cliente: '1003', numero: 'C8', vencimento: somar(-35), pago_em: null, valor: -150 }, // return credit
   ],
   contatos: [
     { id: 1, cliente: '1003', quando: somar(-20) + 'T10:00:00', canal: 'whatsapp', resultado: 'sem_resposta' },
@@ -97,14 +103,16 @@ const DEMO = {
     { id: 8, cliente: '1006', quando: somar(-13) + 'T11:00:00', canal: 'whatsapp', resultado: 'sem_resposta' },
     { id: 3, cliente: '1006', quando: somar(-6) + 'T15:30:00', canal: 'whatsapp', resultado: 'sem_resposta' },
     { id: 2, cliente: '1003', quando: somar(-9) + 'T10:00:00', canal: 'telefone', resultado: 'prometeu', promessa_em: somar(-8), obs: 'Disse que paga na sexta' },
+    { id: 9, cliente: '1004', quando: somar(-4) + 'T10:00:00', canal: 'telefone', resultado: 'prometeu', promessa_em: hoje },
   ],
+  config: { pix: 'pix@exemplo.com.br', dados_de: somar(-1) },
 };
 
 export const api = {
-  ao_vivo, logado: () => !ao_vivo || Boolean(sessao),
+  ao_vivo, logado: () => !ao_vivo || Boolean(sessao), email: () => (ao_vivo && sessao?.user?.email) || '',
   async entrar(email, senha) {
-    const r = await fetch(CFG.url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: CFG.publishableKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: senha }) });
-    if (!r.ok) throw new Error('Login não aceito.'); guardar(await r.json());
+    const r = await rede(CFG.url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: CFG.publishableKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: senha }) });
+    if (!r.ok) throw new Error(r.status === 400 ? 'E-mail ou senha não conferem. Confira e tente de novo.' : 'Não consegui entrar agora. Tente de novo em alguns minutos.'); guardar(await r.json().catch(semRede));
   },
   // Local logout is immediate; the server gets up to 3 s. The caller reloads the page afterwards.
   async sair() {
@@ -119,18 +127,25 @@ export const api = {
     const todos = async (tabela, colunas, ordem) => {
       const url = (o) => `/rest/v1/${tabela}?select=${colunas}&order=${ordem}&limit=1000&offset=${o}`;
       const r = await resposta(url(0), { headers: { Prefer: 'count=exact' } });
-      const total = Number((r.headers.get('Content-Range') || '').split('/')[1]) || 0, primeira = await r.json();
+      const total = Number((r.headers.get('Content-Range') || '').split('/')[1]) || 0, primeira = await r.json().catch(semRede);
       const resto = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(total / 1000) - 1) }, (_, i) => pedir(url((i + 1) * 1000))));
       return primeira.concat(...resto);
     };
-    const [clientes, titulos, contatos] = await Promise.all([
+    const [clientes, titulos, contatos, config] = await Promise.all([
       todos('cob_clientes', 'codigo,nome,telefone,sem_cobranca', 'codigo'),
-      todos('cob_titulos', 'cliente,numero,vencimento,valor,pago_em,valor_pago&saiu_em=is.null', 'id'), // titles that left the HighSoft report stay in the DB, not on screen
+      todos('cob_titulos', 'cliente,numero,vencimento,valor,pago_em,valor_pago,saiu_em', 'id'),
       todos('cob_contatos', 'id,cliente,quando,canal,resultado,promessa_em,obs', 'id'),
+      pedir('/rest/v1/cob_config?select=chave,valor'),
     ]);
+    if (!config.length) throw new Error('Este login não tem acesso à Cobrança. Saia e entre com outro login.'); // the database hides every row from other logins: never show that as "nobody to charge"
     // numeric columns may arrive as text; sums must never concatenate
     titulos.forEach((t) => { t.valor = Number(t.valor) || 0; if (t.valor_pago != null) t.valor_pago = Number(t.valor_pago) || 0; });
-    return { clientes, titulos, contatos };
+    return { clientes, titulos, contatos, config: Object.fromEntries(config.map((x) => [x.chave, x.valor])) };
+  },
+  // One load of the HighSoft reports, all or nothing in the database. confirma = save even if it takes too many titles off the list.
+  async importar(c, confirma) {
+    if (!ao_vivo) { DEMO.config.dados_de = c.data; return; }
+    await pedir('/rest/v1/rpc/cob_importar', { method: 'POST', body: JSON.stringify({ p_data: c.data, p_clientes: c.clientes, p_abertos: c.abertos, p_pagos: c.pagos, p_confirma: Boolean(confirma) }) });
   },
   async registrarContato(c) {
     if (!ao_vivo) { return { ...c, id: Date.now(), quando: new Date().toISOString() }; }
