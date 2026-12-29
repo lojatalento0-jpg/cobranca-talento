@@ -91,7 +91,7 @@ dialog h2 { margin-bottom:10px; font-size:20px; } dialog ol { margin:0 0 16px; p
 @keyframes surge { from { opacity:0; transform:translateY(8px) scale(.98); } } @keyframes pulso { 0% { transform:scale(.96); } 60% { transform:scale(1.03); } }
 
 @media (min-width:900px) { .ficha { grid-template-columns:1fr 1fr; grid-template-rows:auto 1fr; align-items:start; } .ficha > .saber { grid-column:2; grid-row:1 / span 2; } }
-@media (max-width:899px) { html { scroll-padding-top:150px; } #nav { order:3; flex:1 1 100%; } #nav .btn { flex:1 1 0; min-width:0; padding:0 6px; } }
+@media (max-width:1099px) { html { scroll-padding-top:150px; } #nav { order:3; flex:1 1 100%; } #nav .btn { flex:1 1 0; min-width:0; padding:0 6px; } }
 @media (max-width:480px) {
   .topo { gap:8px; } .topo .btn { padding:0 10px; font-size:15px; } .topo > a span { display:none; } .topo h1 { flex-basis:80px; font-size:17px; }
   #dados { flex-wrap:wrap; } #dados p { flex-basis:100%; } #dados .btn { flex:1; }
@@ -103,5 +103,5 @@ dialog h2 { margin-bottom:10px; font-size:20px; } dialog ol { margin:0 0 16px; p
 .relatar { min-height:var(--toque); padding:0; border:0; background:none; color:var(--suave); font-size:15px; text-decoration:underline; cursor:pointer; }
 /* Aniversários */
 .niver { margin-bottom:14px; } .niver textarea { field-sizing:content; } .niver .linha { align-items:center; } .niver h3 { min-width:0; overflow-wrap:anywhere; } .niver .chip { flex:none; } .niver .campo { margin:12px 0 0; } .niver .aviso { margin:10px 0 0; } .niver details { margin-top:10px; } .niver summary { display:flex; align-items:center; min-height:var(--toque); color:var(--suave); font-weight:700; text-decoration:underline; cursor:pointer; } .niver details .acoes { margin-top:4px; } .niver details .btn { flex:1 1 240px; padding:8px 14px; } .rl small { display:block; font-size:13px; color:var(--suave); }
-@media (max-width:480px) { html { scroll-padding-top:200px; } #nav { display:grid; grid-template-columns:1fr 1fr; } }
+@media (max-width:480px) { html { scroll-padding-top:200px; } #nav { display:grid; grid-template-columns:repeat(3, 1fr); } }
 #main > h2 + .aviso { margin-top:12px; } #main > [data-carregar] { display:flex; margin:14px 0 16px; }

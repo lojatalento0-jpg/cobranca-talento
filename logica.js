@@ -16,7 +16,7 @@ export const faixaDe = (d) => d < 0 ? 'adiantado' : d === 0 ? 'no_dia' : d <= 7 
 // Lower median: always a real delay (no rounding of .5, no -0); same as percentile_disc(0.5) in SQL.
 const mediana = (v) => [...v].sort((x, y) => x - y)[(v.length - 1) >> 1];
 const maisRecente = (a, b) => Date.parse(b.quando) - Date.parse(a.quando); // timestamps may carry different offsets
-export const JANELA = 90; // "Cobrar hoje" only lists debts up to 90 days late (user, 2026-12-19); older ones are "dívidas antigas"
+export const JANELA = 90; // "Atrasadas" only lists debts up to 90 days late (user, 2026-12-19); older ones are "dívidas antigas"
 export const PAUSA = 3; // days off the list after a contact
 const ESCRITORIO = 1825; // 5 years late: the owner sends it to the law office (billing sheet, 2026-11-24)
 export const FORA = /\(ADV|FALEC|MEMOR/i; // marks in the HighSoft name: with the law office, or deceased (same rule as the billing sheet)
@@ -34,17 +34,18 @@ export function situacao(titulos, hoje) {
   const abertos = titulos.filter(aberto).sort((a, b) => dias(a.vencimento, b.vencimento)), dividas = abertos.filter((t) => t.valor > 0);
   const soma = (l) => l.reduce((x, t) => x + t.valor, 0), ate = dividas[0]?.vencimento > hoje ? dividas[0].vencimento : hoje;
   const credito = -soma(abertos.filter((t) => t.valor < 0 && t.vencimento <= ate));
-  const s = { aberto: cent(soma(abertos)), qtd: dividas.length, desde: null, atrasoJanela: 0, cobrar: 0, juros: 0, credito, aVencer: cent(soma(abertos.filter((t) => t.vencimento > ate))) };
+  const s = { aberto: cent(soma(abertos)), qtd: dividas.length, desde: null, atrasoJanela: 0, cobrar: 0, venceHoje: 0, juros: 0, credito, aVencer: cent(soma(abertos.filter((t) => t.vencimento > ate))) };
   let resto = credito;
   dividas.filter((t) => t.vencimento <= ate).forEach((t) => {
     const d = dias(hoje, t.vencimento), juros = d > 1 ? t.valor * 0.01 / 30 * d : 0, falta = t.valor + juros - resto;
     s.juros += juros; resto = Math.max(0, -falta);
     if (falta < 0.005) return; // covered by the credit
+    if (!d) s.venceHoje += falta;
     s.cobrar += falta; s.desde ??= t.vencimento;
     if (d <= JANELA) s.atrasoJanela = Math.max(s.atrasoJanela, d); // only debts inside the window count for the list
   });
   const atraso = s.desde ? dias(hoje, s.desde) : 0;
-  return { ...s, cobrar: cent(s.cobrar), juros: cent(s.juros), atraso, faixa: atraso > 0 ? faixaDe(atraso) : null };
+  return { ...s, cobrar: cent(s.cobrar), venceHoje: cent(s.venceHoje), juros: cent(s.juros), atraso, faixa: atraso > 0 ? faixaDe(atraso) : null };
 }
 // Reaction: contacts by result, last contact. Learning from the history of charges.
 export function reacao(contatos) {
@@ -83,7 +84,15 @@ export function espera(contatos) {
   const dia = diaLocal(ord[0].quando);
   return { volta: promessa > dia ? promessa : add(dia, ord[0].promessa_em ? 1 : PAUSA), promessa };
 }
-// Today's call list: promised for today first, then the most days late. Excluded clients never appear; the ones waiting are only counted.
+// "Cobrar hoje": only who has a title due exactly today (user, 2026-12-29), whatever else is late. The PAUSA after a contact about an
+// older debt does not hide it: only a contact made today, or a promise for a day ahead, does.
+export function vencemHoje(clientes, titulos, contatos, hoje) {
+  const T = agrupar(titulos), K = agrupar(contatos);
+  const todos = clientes.filter((c) => !c.sem_cobranca).map((c) => ({ cliente: c, k: K.get(c.codigo) || [], ...situacao(T.get(c.codigo) || [], hoje) })).filter((x) => x.venceHoje >= 1);
+  const lista = todos.filter(({ k }) => { const e = espera(k); return !(e.volta > hoje && (e.volta === e.promessa || k.some((c) => diaLocal(c.quando) === hoje))); }).sort((a, b) => b.venceHoje - a.venceHoje);
+  return { lista, esperando: todos.length - lista.length };
+}
+// "Atrasadas": promised for today first, then the most days late. Excluded clients never appear; the ones waiting are only counted.
 export function listaDoDia(clientes, titulos, contatos, hoje) {
   const T = agrupar(titulos), K = agrupar(contatos);
   const todos = clientes.filter((c) => !c.sem_cobranca).map((c) => ({ cliente: c, ...situacao(T.get(c.codigo) || [], hoje), ...espera(K.get(c.codigo) || []) }))

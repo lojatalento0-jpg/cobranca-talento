@@ -1,6 +1,6 @@
-import { api } from './api.js?v=14'; // same ?v= on every file: bump all together on publish
-import { FAIXAS, FORA, perfil, situacao, reacao, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando, MOTIVOS } from './logica.js?v=14';
-import { lerArquivos, lerAniversarios } from './carga.js?v=14';
+import { api } from './api.js?v=15'; // same ?v= on every file: bump all together on publish
+import { FAIXAS, FORA, perfil, situacao, reacao, vencemHoje, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando, MOTIVOS } from './logica.js?v=15';
+import { lerArquivos, lerAniversarios } from './carga.js?v=15';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -19,7 +19,7 @@ let D = VAZIO(), aba = 'hoje', filtro = '', busca = '', ficha = null;
 let T = new Map(), K = new Map(), R = {}; // titles/contacts by client; per-client summary cache
 const MAX = 150; // cards drawn at once; the rest is reached by search
 let textos = {}; // birthday messages edited on screen, kept while the list is redrawn
-let L = {}; // whole-list results (Cobrar hoje, Resumo): recomputed only when data changes, not on every tab switch
+let L = {}; // whole-list results (Cobrar hoje, Atrasadas, Resumo): recomputed only when data changes, not on every tab switch
 const indexar = () => { D.clientes.forEach((c) => { c.sem_cobranca ||= FORA.test(c.nome); }); T = agrupar(D.titulos); K = agrupar(D.contatos); R = {}; L = {}; };
 
 const chip = (faixa, prefixo = '') => faixa ? `<span class="chip ${FAIXAS[faixa].cor}">${prefixo}${FAIXAS[faixa].rotulo}</span>` : '';
@@ -30,19 +30,26 @@ function resumo(c) {
   const { t, k } = por(c.codigo), s = situacao(t, api.hoje), p = perfil(t), r = reacao(k);
   return (R[c.codigo] = { c, s, p, r, e: espera(k) });
 }
-const cartoes = (lista) => lista.slice(0, MAX).map(cartao).join('') + (lista.length > MAX ? `<p class="meta">Mostrando ${MAX} de ${lista.length}. Use a busca em Clientes para achar os outros.</p>` : '');
-function cartao({ c, s, p, r, e }) {
+const cartoes = (lista, soHoje) => lista.slice(0, MAX).map((x) => cartao(x, soHoje)).join('') + (lista.length > MAX ? `<p class="meta">Mostrando ${MAX} de ${lista.length}. Use a busca em Clientes para achar os outros.</p>` : '');
+function cartao({ c, s, p, r, e }, soHoje) { // soHoje: the amount is only what is due today; older debts are a note
+  const antes = Math.round((s.cobrar - s.venceHoje) * 100) / 100;
   const cor = s.faixa ? FAIXAS[s.faixa].cor : p ? FAIXAS[p.faixa].cor : '';
-  return `<button type="button" class="cartao cli ${cor}" data-cod="${esc(c.codigo)}"><span class="linha"><strong>${esc(c.nome)}</strong><span class="valor">${s.qtd ? brl(s.atraso > 0 || s.desde && s.cobrar > s.aberto + s.juros ? s.cobrar : s.aberto + s.juros) : '—'}</span></span>
-    <span class="etiquetas">${e.promessa === api.hoje ? '<span class="chip promessa">Prometeu pagar hoje</span>' : ''}${p ? chip(p.faixa, 'Costuma pagar: ') : '<span class="chip">Sem histórico</span>'}${s.faixa ? chip(s.faixa, `Hoje ${s.atraso}d: `) : ''}<span>${r.ultimo ? `Último contato: ${data(r.ultimo.quando)} (${RESULTADOS[r.ultimo.resultado]})` : 'Nunca cobrado'}</span></span></button>`;
+  return `<button type="button" class="cartao cli ${cor}" data-cod="${esc(c.codigo)}"><span class="linha"><strong>${esc(c.nome)}</strong><span class="valor">${soHoje ? brl(s.venceHoje) : s.qtd ? brl(s.atraso > 0 || s.desde && s.cobrar > s.aberto + s.juros ? s.cobrar : s.aberto + s.juros) : '—'}</span></span>
+    <span class="etiquetas">${e.promessa === api.hoje ? '<span class="chip promessa">Prometeu pagar hoje</span>' : ''}${p ? chip(p.faixa, 'Costuma pagar: ') : '<span class="chip">Sem histórico</span>'}${soHoje ? antes >= 1 ? `<span class="chip">Também tem atrasado: ${brl(antes)}</span>` : '' : s.faixa ? chip(s.faixa, `Hoje ${s.atraso}d: `) : ''}<span>${r.ultimo ? `Último contato: ${data(r.ultimo.quando)} (${RESULTADOS[r.ultimo.resultado]})` : 'Nunca cobrado'}</span></span></button>`;
 }
 
 function telaHoje() {
-  const { lista, esperando } = (L.hoje ||= listaDoDia(D.clientes, D.titulos, D.contatos, api.hoje));
-  return `<h2 tabindex="-1">Cobrar hoje</h2><p class="meta"><b>${lista.length} na lista</b>, com atraso de até ${JANELA} dias, do mais atrasado ao menos. Valor de hoje, com juros e com os créditos descontados.</p>
-    <p class="meta">${esperando ? `Fora da lista por enquanto: ${esperando} (cobrança há menos de ${PAUSA} dias ou pagamento prometido). ` : ''}Dívidas mais antigas estão no Resumo.</p>
+  const { lista, esperando } = (L.hoje ||= vencemHoje(D.clientes, D.titulos, D.contatos, api.hoje)), total = lista.reduce((v, x) => v + x.venceHoje, 0);
+  return `<h2 tabindex="-1">Cobrar hoje</h2><p class="meta">Só notinhas que vencem hoje, ${data(api.hoje)}. ${lista.length ? `<b>${lista.length} ${lista.length === 1 ? 'cliente' : 'clientes'}, ${brl(total)}.</b>` : ''}</p>
+    ${esperando ? `<p class="meta">Fora da lista: ${esperando} (já cobrado hoje ou com pagamento prometido para outro dia).</p>` : ''}
     <button type="button" class="relatar" data-relatar>Relatar problema ou melhoria</button>
-    <div class="lista">${cartoes(lista.map((x) => resumo(x.cliente))) || '<p class="vazio">Ninguém para cobrar hoje.</p>'}</div>`;
+    <div class="lista">${cartoes(lista.map((x) => resumo(x.cliente)), true) || '<p class="vazio">Nenhuma notinha para cobrar hoje. As vencidas estão em Atrasadas.</p>'}</div>`;
+}
+function telaAtrasadas() {
+  const { lista, esperando } = (L.atrasadas ||= listaDoDia(D.clientes, D.titulos, D.contatos, api.hoje));
+  return `<h2 tabindex="-1">Atrasadas</h2><p class="meta"><b>${lista.length} na lista</b>, com atraso de até ${JANELA} dias, do mais atrasado ao menos. Valor de hoje, com juros e com os créditos descontados.</p>
+    <p class="meta">${esperando ? `Fora da lista por enquanto: ${esperando} (cobrança há menos de ${PAUSA} dias ou pagamento prometido). ` : ''}Dívidas mais antigas estão no Resumo.</p>
+    <div class="lista">${cartoes(lista.map((x) => resumo(x.cliente))) || '<p class="vazio">Ninguém com atraso para cobrar agora.</p>'}</div>`;
 }
 function listaClientes() {
   const faixaCli = (x) => x.s.faixa || x.p?.faixa || '';
@@ -78,7 +85,7 @@ function telaResumo() {
   return `<h2 tabindex="-1">Resumo</h2><p class="meta">Quadro geral da cobrança, sem juros e com os créditos descontados.</p>
     <div class="grade"><section class="cartao"><h3>A receber</h3>${faixas.map(([k, r, c]) => linha(r, g.porFaixa[k]?.valor || 0, c)).join('')}<div class="rl total"><span>Total</span><b>${brl(total)}</b></div></section>
     <section class="cartao"><h3>Vencimentos e entradas</h3>${linha('Vence hoje', g.venceHoje)}${linha('Vence nos próximos 7 dias', g.proximos7)}${linha('Quitado nos últimos 7 dias', g.recebido7)}${linha('Quitado nos últimos 30 dias', g.recebido30)}<p class="meta">Quitado: títulos pagos por inteiro, até ${data(g.pagosAte)}. Pagamento de uma parte não entra. Para trazer os mais novos, escolha também o relatório de títulos pagos em Atualizar dados.</p></section>
-    <section class="cartao"><h3>Dívidas antigas</h3><p class="meta">Clientes cujo atraso passa de ${JANELA} dias. Ficam fora do Cobrar hoje: procure em Clientes.</p>${linha(`${g.antigas.qtd} clientes`, g.antigas.valor, 'vermelho')}</section></div>
+    <section class="cartao"><h3>Dívidas antigas</h3><p class="meta">Clientes cujo atraso passa de ${JANELA} dias. Ficam fora de Atrasadas: procure em Clientes.</p>${linha(`${g.antigas.qtd} clientes`, g.antigas.valor, 'vermelho')}</section></div>
     ${lista('Promessas não cumpridas', 'Prometeram pagar, passou o prazo e ainda devem.', g.quebradas)}
     ${lista('Estão piorando', 'Costumavam pagar em dia e passaram de 7 dias de atraso.', g.piorando)}
     ${lista('Maiores devedores em atraso', 'Valor vencido, já com juros até hoje.', g.maiores)}`;
@@ -108,7 +115,7 @@ function conta({ c, s, e }) {
   return `<section class="cartao conta ${s.faixa ? FAIXAS[s.faixa].cor : ''}"><div class="rl total"><span>${titulo}</span><b>${brl(s.cobrar)}</b></div>
     ${s.atraso > 0 ? `<p class="meta">Em aberto desde ${data(s.desde)} ${chip(s.faixa, `${s.atraso}d: `)}</p>` : ''}
     ${s.juros ? linha('Juros de 1% ao mês, já somados', s.juros) : ''}${s.credito ? linha('Crédito de devolução, já descontado', s.credito) : ''}${s.aVencer > 0 ? linha('Ainda vai vencer', s.aVencer) : s.aVencer < 0 ? linha('Devolução com data futura, ainda não descontada', -s.aVencer) : ''}
-    ${s.atraso > 0 && s.cobrar >= 1 && !c.sem_cobranca && e.volta > api.hoje ? `<p class="meta">${e.promessa === e.volta ? `Prometeu pagar em ${data(e.promessa)}` : 'Já cobrado'}. ${volta() ? `Volta para Cobrar hoje ${e.promessa === e.volta ? 'nesse dia' : 'em ' + data(e.volta)}.` : 'Dívida antiga: não volta para Cobrar hoje, procure em Clientes.'}</p>` : ''}
+    ${s.atraso > 0 && s.cobrar >= 1 && !c.sem_cobranca && e.volta > api.hoje ? `<p class="meta">${e.promessa === e.volta ? `Prometeu pagar em ${data(e.promessa)}` : 'Já cobrado'}. ${volta() ? `Volta para Atrasadas ${e.promessa === e.volta ? 'nesse dia' : 'em ' + data(e.volta)}.` : 'Dívida antiga: não volta para Atrasadas, procure em Clientes.'}</p>` : ''}
     ${abertos(por(c.codigo).t)}</section>`;
 }
 function telaFicha(cod) {
@@ -183,7 +190,7 @@ function login(motivo = '') { // motivo: why the person has to sign in again (ex
 let rolagem = 0, daLista = false; // list scroll position, restored when coming back from a client; false = opened by address, there is nothing to go back to
 function desenhar() {
   if (saindo || carregando || !D.config.dados_de) return; // nothing loaded: an empty list would read as "nobody to charge"
-  $('#main').innerHTML = ficha ? telaFicha(ficha) : aba === 'hoje' ? telaHoje() : aba === 'resumo' ? telaResumo() : aba === 'niver' ? telaNiver() : telaClientes();
+  $('#main').innerHTML = ficha ? telaFicha(ficha) : aba === 'hoje' ? telaHoje() : aba === 'atrasadas' ? telaAtrasadas() : aba === 'resumo' ? telaResumo() : aba === 'niver' ? telaNiver() : telaClientes();
   document.querySelectorAll('#nav button').forEach((b) => b.setAttribute('aria-current', b.dataset.v === aba && !ficha ? 'page' : 'false'));
   $('#dados').hidden = aba === 'niver' && !ficha; // that notice is about charging
   $('#abrir-carga').classList.toggle('principal', velhos() > 0 && !ficha); // one red button per screen: on a client it is the WhatsApp one
