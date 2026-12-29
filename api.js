@@ -171,6 +171,10 @@ export const api = {
   async tirarDaLista(t) {
     if (ao_vivo) await pedir('/rest/v1/cob_niver_tirados', { method: 'POST', body: JSON.stringify(t) });
   },
+  // Report about the app itself, read in the Painel. tela: fixed screen name, never client data.
+  async relatar({ kind, description, impact, tela }) {
+    if (ao_vivo) await pedir('/rest/v1/rpc/send_app_report', { method: 'POST', body: JSON.stringify({ p_app: 'billing', p_kind: kind, p_description: description, p_impact: impact, p_tela: tela }) });
+  },
   async registrarContato(c) {
     if (!ao_vivo) { return { ...c, id: Date.now(), quando: new Date().toISOString() }; }
     const [novo] = await pedir('/rest/v1/cob_contatos', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(c) }); // author and time are set by the database

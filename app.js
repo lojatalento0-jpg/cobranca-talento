@@ -1,6 +1,6 @@
-import { api } from './api.js?v=12'; // same ?v= on every file: bump all together on publish
-import { FAIXAS, FORA, perfil, situacao, reacao, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando } from './logica.js?v=12';
-import { lerArquivos, lerAniversarios } from './carga.js?v=12';
+import { api } from './api.js?v=13'; // same ?v= on every file: bump all together on publish
+import { FAIXAS, FORA, perfil, situacao, reacao, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando } from './logica.js?v=13';
+import { lerArquivos, lerAniversarios } from './carga.js?v=13';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -41,6 +41,7 @@ function telaHoje() {
   const { lista, esperando } = (L.hoje ||= listaDoDia(D.clientes, D.titulos, D.contatos, api.hoje));
   return `<h2 tabindex="-1">Cobrar hoje</h2><p class="meta"><b>${lista.length} na lista</b>, com atraso de até ${JANELA} dias, do mais atrasado ao menos. Valor de hoje, com juros e com os créditos descontados.</p>
     <p class="meta">${esperando ? `Fora da lista por enquanto: ${esperando} (cobrança há menos de ${PAUSA} dias ou pagamento prometido). ` : ''}Dívidas mais antigas estão no Resumo.</p>
+    <button type="button" class="relatar" data-relatar>Relatar problema ou melhoria</button>
     <div class="lista">${cartoes(lista.map((x) => resumo(x.cliente))) || '<p class="vazio">Ninguém para cobrar hoje.</p>'}</div>`;
 }
 function listaClientes() {
@@ -191,6 +192,7 @@ function desenhar() {
 $('#main').onclick = (e) => {
   const c = e.target.closest('[data-cod]');
   if (c) { rolagem = scrollY; daLista = true; location.hash = 'c=' + encodeURIComponent(c.dataset.cod); return; } // hash: phone Back returns to the list
+  if (e.target.closest('[data-relatar]')) { $('#relato-aviso').innerHTML = ''; $('#relato').showModal(); return; }
   if (e.target.closest('[data-carregar]')) { abrirNiver(); return; }
   const m = e.target.closest('[data-acao]');
   if (m) { acaoNiver(m); return; }
@@ -310,6 +312,19 @@ $('#gravar-niver').onclick = async () => {
     avisarNiver(`<p class="aviso erro">${esc(err.message)}</p>`);
     if (!api.logado()) { $('#carga-niver').close(); login('Os aniversários não foram salvos. ' + err.message); }
   } finally { travar(false); b.textContent = 'Salvar'; }
+};
+// ---- Relatar problema ou melhoria: same form and words in every Talento app ----
+$('#fechar-relato').onclick = () => $('#relato').close();
+$('#form-relato').onsubmit = async (e) => {
+  e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)), b = $('#enviar-relato'), avisar = (t) => { $('#relato-aviso').innerHTML = `<p class="aviso erro">${esc(t)}</p>`; };
+  f.description = f.description.trim();
+  if (f.description.length < 10) { avisar('Escreva um pouco mais, para dar para entender.'); e.target.description.focus(); return; }
+  b.disabled = true; b.textContent = 'Enviando…'; $('#relato-aviso').innerHTML = '';
+  try { await api.relatar({ ...f, tela: 'Cobrar hoje' }); e.target.reset(); $('#relato').close(); dizer('ok pulso', api.ao_vivo ? 'Relato enviado.' : 'Prévia: nada foi enviado.'); }
+  catch (err) { // the text stays in the form
+    avisar('Não foi enviado. Confira a internet e toque em Enviar de novo.');
+    if (!api.logado()) { $('#relato').close(); login('O relato não foi enviado. ' + err.message); }
+  } finally { b.disabled = false; b.textContent = 'Enviar relato'; }
 };
 // Shared cashier computer: Sair clears the screen at once and reloads, so no pending answer can draw client data again.
 $('#sair').onclick = async () => {

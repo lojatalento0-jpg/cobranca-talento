@@ -13,11 +13,11 @@
   <link rel="icon" href="cobranca.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="preconnect" href="https://mltpoyujzdvenlvzopia.supabase.co" crossorigin>
-  <link rel="modulepreload" href="api.js?v=12">
-  <link rel="modulepreload" href="logica.js?v=12">
-  <link rel="modulepreload" href="carga.js?v=12">
+  <link rel="modulepreload" href="api.js?v=13">
+  <link rel="modulepreload" href="logica.js?v=13">
+  <link rel="modulepreload" href="carga.js?v=13">
   <link rel="stylesheet" href="padrao.css?v=1">
-  <link rel="stylesheet" href="styles.css?v=12">
+  <link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
   <header class="topo">
@@ -57,8 +57,19 @@
     <div id="carga-niver-aviso" role="status"></div>
     <div class="acoes"><button type="button" class="btn principal" id="gravar-niver" hidden>Salvar</button><button type="button" class="btn" id="fechar-niver">Cancelar</button></div>
   </dialog>
+  <dialog id="relato" aria-labelledby="relato-titulo">
+    <h2 id="relato-titulo">Relatar problema ou melhoria</h2>
+    <form id="form-relato">
+      <p class="aviso info">Não informe cliente, pedido ou endereço. Seu login e a data ficam registrados.</p>
+      <label class="campo">Tipo<select name="kind" required><option value="">Escolha</option><option value="error">Erro no aplicativo</option><option value="workflow_issue">Problema no processo</option><option value="improvement">Sugestão de melhoria</option></select></label>
+      <label class="campo">O que aconteceu ou pode melhorar?<textarea name="description" rows="4" maxlength="1000" required></textarea></label>
+      <label class="campo">Impacto<select name="impact" required><option value="">Escolha</option><option value="blocked">Impediu a tarefa</option><option value="delayed">Atrasou a tarefa</option><option value="workaround">Consegui continuar de outro jeito</option><option value="no_impact">Não houve impacto; é uma ideia</option></select></label>
+      <div id="relato-aviso" role="status"></div>
+      <div class="acoes"><button type="submit" class="btn principal" id="enviar-relato">Enviar relato</button><button type="button" class="btn" id="fechar-relato">Cancelar</button></div>
+    </form>
+  </dialog>
   <noscript>Ative o JavaScript para usar a Cobrança.</noscript>
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=12"></script>
+  <script type="module" src="app.js?v=13"></script>
 </body>
 </html>

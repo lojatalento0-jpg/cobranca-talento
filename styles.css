@@ -99,6 +99,8 @@ dialog h2 { margin-bottom:10px; font-size:20px; } dialog ol { margin:0 0 16px; p
 }
 @media (max-width:340px) { .topo img { display:none; } }
 .titulos .cab { font-weight:700; } .titulos { margin-top:14px; border-top:2px solid var(--linha); padding-top:10px; } .titulos small { display:block; font-size:13px; opacity:.7; }
+/* Relatar */
+.relatar { min-height:var(--toque); padding:0; border:0; background:none; color:var(--suave); font-size:15px; text-decoration:underline; cursor:pointer; }
 /* Aniversários */
 .niver { margin-bottom:14px; } .niver textarea { field-sizing:content; } .niver .linha { align-items:center; } .niver h3 { min-width:0; overflow-wrap:anywhere; } .niver .chip { flex:none; } .niver .campo { margin:12px 0 0; } .niver .aviso { margin:10px 0 0; } .rl small { display:block; font-size:13px; color:var(--suave); }
 @media (max-width:480px) { html { scroll-padding-top:200px; } #nav { display:grid; grid-template-columns:1fr 1fr; } }
