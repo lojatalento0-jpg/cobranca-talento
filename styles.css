@@ -102,6 +102,6 @@ dialog h2 { margin-bottom:10px; font-size:20px; } dialog ol { margin:0 0 16px; p
 /* Relatar */
 .relatar { min-height:var(--toque); padding:0; border:0; background:none; color:var(--suave); font-size:15px; text-decoration:underline; cursor:pointer; }
 /* Aniversários */
-.niver { margin-bottom:14px; } .niver textarea { field-sizing:content; } .niver .linha { align-items:center; } .niver h3 { min-width:0; overflow-wrap:anywhere; } .niver .chip { flex:none; } .niver .campo { margin:12px 0 0; } .niver .aviso { margin:10px 0 0; } .rl small { display:block; font-size:13px; color:var(--suave); }
+.niver { margin-bottom:14px; } .niver textarea { field-sizing:content; } .niver .linha { align-items:center; } .niver h3 { min-width:0; overflow-wrap:anywhere; } .niver .chip { flex:none; } .niver .campo { margin:12px 0 0; } .niver .aviso { margin:10px 0 0; } .niver details { margin-top:10px; } .niver summary { display:flex; align-items:center; min-height:var(--toque); color:var(--suave); font-weight:700; text-decoration:underline; cursor:pointer; } .niver details .acoes { margin-top:4px; } .niver details .btn { flex:1 1 240px; padding:8px 14px; } .rl small { display:block; font-size:13px; color:var(--suave); }
 @media (max-width:480px) { html { scroll-padding-top:200px; } #nav { display:grid; grid-template-columns:1fr 1fr; } }
 #main > h2 + .aviso { margin-top:12px; } #main > [data-carregar] { display:flex; margin:14px 0 16px; }

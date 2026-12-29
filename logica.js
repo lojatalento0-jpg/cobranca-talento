@@ -166,24 +166,38 @@ export function foneZap(bruto) {
   return null;
 }
 // The number already used for charging wins; the one in the birthday report confirms it or raises a warning.
-function escolherFone(a, c) {
-  const h = foneZap(a.telefone), k = foneZap(c?.telefone), f = k || h;
-  if (!f) return { telefone: '', outro: '', conferir: false };
+// ruins: numbers already tried and marked as not working (tel -> reason). Skipped every year, until the record brings another one.
+function escolherFone(a, c, ruins) {
+  const bom = (f) => f && !ruins?.has(f.tel) ? f : null, lidos = [foneZap(c?.telefone), foneZap(a.telefone)], [k, h] = lidos.map(bom), f = k || h;
+  if (!f) { const ruim = lidos.find(Boolean); return { telefone: '', outro: '', conferir: false, ruim: ruim?.tel, motivo: ruins?.get(ruim?.tel) }; }
   const igual = k && h && k.tel === h.tel;
   return { telefone: f.tel, outro: k && h && !igual ? h.tel : '', conferir: igual ? k.conferir && h.conferir : f.conferir };
 }
+export const MOTIVOS = { numero_errado: 'O número não é da pessoa', nao_existe: 'O número não existe ou não tem WhatsApp', sem_contato: 'Não consegui contato' };
+// falhas: { codigo, ano, motivo, telefone }, oldest first. 'tentar' = put back by hand: forgets what came before it.
+function lerFalhas(falhas) {
+  const m = new Map();
+  falhas.forEach((f) => {
+    if (f.motivo === 'tentar') { m.delete(f.codigo); return; }
+    const x = m.get(f.codigo) || { ruins: new Map(), anos: new Set() }; m.set(f.codigo, x);
+    f.motivo === 'sem_contato' ? x.anos.add(f.ano) : x.ruins.set(f.telefone, f.motivo);
+  });
+  return m;
+}
 // lista: { codigo, nome, telefone, aniversario: 'MM-DD' }. tirados: { codigo, fora }, oldest first, the last one wins. Never reads titles: this screen knows nothing about debts.
 // Same exclusions as charging: deceased, law office, or asked not to be contacted.
-export function aniversariantes(lista, clientes, parabens, tirados, hoje) {
-  const C = new Map(clientes.map((c) => [c.codigo, c])), feitos = new Set(parabens.map((p) => `${p.codigo}|${p.ano}`)), tirado = new Map(tirados.map((t) => [t.codigo, t.fora]));
-  const r = { enviar: [], semWhats: [], enviadas: [], tirados: [], fora: 0 };
+export function aniversariantes(lista, clientes, parabens, tirados, falhas, hoje) {
+  const C = new Map(clientes.map((c) => [c.codigo, c])), feitos = new Set(parabens.map((p) => `${p.codigo}|${p.ano}`)), tirado = new Map(tirados.map((t) => [t.codigo, t.fora])), F = lerFalhas(falhas);
+  const r = { enviar: [], semWhats: [], enviadas: [], tirados: [], falhas: [], fora: 0 };
   for (let n = 0; n <= ATRASADOS; n++) {
     const dia = add(hoje, -n), ano = +dia.slice(0, 4); // year of the birthday, not of today: Dec 31 seen on Jan 2
     lista.filter((a) => mesmoDia(a.aniversario, dia)).forEach((a) => {
-      const c = C.get(a.codigo), x = { codigo: a.codigo, nome: a.nome, ...escolherFone(a, c), dia, ano, atras: n };
+      const c = C.get(a.codigo), x = { codigo: a.codigo, nome: a.nome, ...escolherFone(a, c, F.get(a.codigo)?.ruins), dia, ano, atras: n };
       if (c?.sem_cobranca || FORA.test(a.nome) || FORA.test(c?.nome) || SEM_VIDA.test(a.nome)) r.fora++;
       else if (tirado.get(a.codigo)) r.tirados.push(x);
       else if (feitos.has(`${a.codigo}|${ano}`)) r.enviadas.push(x);
+      else if (F.get(a.codigo)?.anos.has(ano)) r.falhas.push({ ...x, motivo: 'sem_contato' });
+      else if (x.motivo) r.falhas.push(x);
       else (x.telefone ? r.enviar : r.semWhats).push(x);
     });
   }

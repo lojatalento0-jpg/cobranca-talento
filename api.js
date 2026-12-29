@@ -112,6 +112,7 @@ const DEMO = {
     ['2007', 'GILDA EXEMPLO (FALECIDA)', '(48) 90000-0017', 0], ['2008', 'HEITOR EXEMPLO', '(48) 90000-0018', 1],
   ].map(([codigo, nome, telefone, n]) => ({ codigo, nome, telefone, aniversario: somar(n).slice(5) })),
   tirados: [],
+  falhas: [],
   parabens: [{ codigo: '2006', ano: +hoje.slice(0, 4) }],
 };
 
@@ -138,7 +139,7 @@ export const api = {
       const resto = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(total / 1000) - 1) }, (_, i) => pedir(url((i + 1) * 1000))));
       return primeira.concat(...resto);
     };
-    const [clientes, titulos, contatos, config, aniversariantes, parabens, tirados] = await Promise.all([
+    const [clientes, titulos, contatos, config, aniversariantes, parabens, tirados, falhas] = await Promise.all([
       todos('cob_clientes', 'codigo,nome,telefone,sem_cobranca', 'codigo'),
       todos('cob_titulos', 'cliente,numero,vencimento,valor,pago_em,valor_pago,saiu_em', 'id'),
       todos('cob_contatos', 'id,cliente,quando,canal,resultado,promessa_em,obs', 'id'),
@@ -146,11 +147,12 @@ export const api = {
       todos('cob_aniversariantes', 'codigo,nome,telefone,aniversario', 'codigo'),
       todos('cob_parabens', 'codigo,ano', 'codigo,ano'),
       todos('cob_niver_tirados', 'codigo,fora', 'id'),
+      todos('cob_niver_falhas', 'codigo,ano,motivo,telefone', 'id'),
     ]);
     if (!config.length) throw new Error('Este login não tem acesso à Cobrança. Saia e entre com outro login.'); // the database hides every row from other logins: never show that as "nobody to charge"
     // numeric columns may arrive as text; sums must never concatenate
     titulos.forEach((t) => { t.valor = Number(t.valor) || 0; if (t.valor_pago != null) t.valor_pago = Number(t.valor_pago) || 0; });
-    return { clientes, titulos, contatos, aniversariantes, parabens, tirados, config: Object.fromEntries(config.map((x) => [x.chave, x.valor])) };
+    return { clientes, titulos, contatos, aniversariantes, parabens, tirados, falhas, config: Object.fromEntries(config.map((x) => [x.chave, x.valor])) };
   },
   // One load of the HighSoft reports, all or nothing in the database. confirma = save even if it takes too many titles off the list.
   async importar(c, confirma) {
@@ -170,6 +172,10 @@ export const api = {
   // Taken off the birthday list by hand, or put back: always a new row, nothing is erased.
   async tirarDaLista(t) {
     if (ao_vivo) await pedir('/rest/v1/cob_niver_tirados', { method: 'POST', body: JSON.stringify(t) });
+  },
+  // Why a greeting could not be sent, or 'tentar' to put the person back. Always a new row.
+  async marcarFalha(f) {
+    if (ao_vivo) await pedir('/rest/v1/cob_niver_falhas', { method: 'POST', body: JSON.stringify(f) });
   },
   // Report about the app itself, read in the Painel. tela: fixed screen name, never client data.
   async relatar({ kind, description, impact, tela }) {

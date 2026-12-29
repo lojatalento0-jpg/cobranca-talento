@@ -1,6 +1,6 @@
-import { api } from './api.js?v=13'; // same ?v= on every file: bump all together on publish
-import { FAIXAS, FORA, perfil, situacao, reacao, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando } from './logica.js?v=13';
-import { lerArquivos, lerAniversarios } from './carga.js?v=13';
+import { api } from './api.js?v=14'; // same ?v= on every file: bump all together on publish
+import { FAIXAS, FORA, perfil, situacao, reacao, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando, MOTIVOS } from './logica.js?v=14';
+import { lerArquivos, lerAniversarios } from './carga.js?v=14';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -14,7 +14,7 @@ const semAcento = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const emGeral = (n) => n ? `${Math.abs(n)} ${Math.abs(n) === 1 ? 'dia' : 'dias'} ${n < 0 ? 'antes' : 'depois'}` : 'no dia';
 const RESULTADOS = { sem_resposta: 'Sem resposta', respondeu: 'Respondeu', prometeu: 'Prometeu pagar', pagou: 'Pagou', recusou: 'Recusou' };
 const linha = (rot, v, cor = '') => `<div class="rl"><span>${cor ? `<i class="ponto ${cor}"></i>` : ''}${rot}</span><b>${brl(v)}</b></div>`;
-const VAZIO = () => ({ clientes: [], titulos: [], contatos: [], aniversariantes: [], parabens: [], tirados: [], config: {} });
+const VAZIO = () => ({ clientes: [], titulos: [], contatos: [], aniversariantes: [], parabens: [], tirados: [], falhas: [], config: {} });
 let D = VAZIO(), aba = 'hoje', filtro = '', busca = '', ficha = null;
 let T = new Map(), K = new Map(), R = {}; // titles/contacts by client; per-client summary cache
 const MAX = 150; // cards drawn at once; the rest is reached by search
@@ -133,30 +133,36 @@ function telaNiver() {
   const faltam = mesesFaltando(D.aniversariantes, api.hoje).map((m) => new Date(2000, m - 1).toLocaleDateString('pt-BR', { month: 'long' })).join(' e ');
   const titulo = `<h2 tabindex="-1">Aniversários</h2>${faltam ? `<p class="aviso atencao">Os aniversários de <b>${faltam}</b> ainda não foram carregados.</p>` : ''}<button type="button" class="btn" data-carregar>Carregar aniversários</button>`;
   if (!D.aniversariantes.length) return titulo;
-  const g = (L.niver ||= aniversariantes(D.aniversariantes, D.clientes, D.parabens, D.tirados, api.hoje));
+  const g = (L.niver ||= aniversariantes(D.aniversariantes, D.clientes, D.parabens, D.tirados, D.falhas, api.hoje));
   const quando = (x) => x.atras ? `Foi ${quandoFoi(x)}, ${data(x.dia)}` : 'Hoje';
   const nomes = (rot, nota, l, volta) => l.length ? `<h3>${rot} (${l.length})</h3>${nota ? `<p class="meta">${nota}</p>` : ''}<div class="cartao">${l.map((x) => `<div class="rl"><span>${esc(x.nome)}<small>código ${esc(x.codigo)}</small></span>${volta ? `<button type="button" class="btn" data-acao="voltar" data-cod-niver="${esc(x.codigo)}" aria-label="Voltar para a lista: ${esc(x.nome)}">Voltar para a lista</button>` : `<span class="meta">${quando(x)}</span>`}</div>`).join('')}</div>` : '';
-  return `${titulo}<p class="meta"><b>${g.enviar.length} para enviar.</b> Confira a mensagem, abra o WhatsApp e envie. Depois, toque em Marcar como enviada.</p>
+  const falhas = g.falhas.length ? `<h3>Não consegui enviar (${g.falhas.length})</h3><p class="meta">Número errado: corrija no HighSoft e carregue o relatório de novo, que a pessoa volta para a lista. Sem contato: ela volta no próximo aniversário.</p><div class="cartao">${g.falhas.map((x) => `<div class="rl"><span>${esc(x.nome)}<small>${MOTIVOS[x.motivo]} · ${esc(fone(x.telefone || x.ruim))} · código ${esc(x.codigo)}</small></span><button type="button" class="btn" data-acao="tentar" data-cod-niver="${esc(x.codigo)}" aria-label="Tentar de novo: ${esc(x.nome)}">Tentar de novo</button></div>`).join('')}</div>` : '';
+  return `${titulo}<p class="meta"><b>${g.enviar.length} para enviar.</b> Confira a mensagem, abra o WhatsApp e envie. Depois, toque em Marcar como enviada. Se não der certo, diga o motivo em Não consegui enviar.</p>
     ${g.fora ? `<p class="meta">Fora da lista: ${g.fora} (falecido, com o escritório ou pediu para não receber mensagem).</p>` : ''}
     <div class="lista">${g.enviar.map((x) => { const msg = textos[x.codigo] ?? mensagemNiver(x); return `<section class="cartao niver" data-niver="${esc(x.codigo)}"><div class="linha"><h3>${esc(x.nome)}</h3><span class="chip${x.atras ? ' amarelo' : ' verde'}">${quando(x)}</span></div><p class="meta">${esc(fone(x.telefone))}</p>
       ${x.outro ? `<p class="aviso atencao">Confira o número: no relatório do HighSoft está ${esc(fone(x.outro))}.</p>` : x.conferir ? '<p class="aviso atencao">Confira o número: no cadastro faltava o DDD ou o 9.</p>' : ''}
       <label class="campo">Mensagem<textarea rows="7" maxlength="1000">${esc(msg)}</textarea></label>
-      <div class="acoes"><a class="btn principal" href="${esc(linkZap(x.telefone, msg))}" target="_blank" rel="noopener noreferrer" aria-label="Abrir o WhatsApp de ${esc(x.nome)}">Abrir no WhatsApp</a><button type="button" class="btn" data-acao="enviada" data-cod-niver="${esc(x.codigo)}" aria-label="Marcar como enviada: ${esc(x.nome)}">Marcar como enviada</button><button type="button" class="btn" data-acao="tirar" data-cod-niver="${esc(x.codigo)}" aria-label="Não enviar mais: ${esc(x.nome)}">Não enviar mais</button></div></section>`; }).join('') || '<p class="vazio">Nenhuma mensagem para enviar agora.</p>'}</div>
-    ${nomes('Sem WhatsApp', 'Fazem aniversário, mas não têm número de WhatsApp no cadastro.', g.semWhats)}${nomes('Já enviadas', '', g.enviadas)}${nomes('Tirados da lista', 'Não aparecem mais para enviar, nem nos próximos anos.', g.tirados, true)}`;
+      <div class="acoes"><a class="btn principal" href="${esc(linkZap(x.telefone, msg))}" target="_blank" rel="noopener noreferrer" aria-label="Abrir o WhatsApp de ${esc(x.nome)}">Abrir no WhatsApp</a><button type="button" class="btn" data-acao="enviada" data-cod-niver="${esc(x.codigo)}" aria-label="Marcar como enviada: ${esc(x.nome)}">Marcar como enviada</button></div>
+      <details><summary>Não consegui enviar</summary><div class="acoes">${Object.entries(MOTIVOS).map(([m, r]) => `<button type="button" class="btn" data-acao="falha" data-motivo="${m}" data-cod-niver="${esc(x.codigo)}" aria-label="${r}: ${esc(x.nome)}">${r}</button>`).join('')}<button type="button" class="btn" data-acao="tirar" data-cod-niver="${esc(x.codigo)}" aria-label="Não enviar mais para esta pessoa: ${esc(x.nome)}">Não enviar mais para esta pessoa</button></div></details></section>`; }).join('') || '<p class="vazio">Nenhuma mensagem para enviar agora.</p>'}</div>
+    ${falhas}${nomes('Sem WhatsApp', 'Fazem aniversário, mas não têm número de WhatsApp no cadastro.', g.semWhats)}${nomes('Já enviadas', '', g.enviadas)}${nomes('Tirados da lista', 'Não aparecem mais para enviar, nem nos próximos anos.', g.tirados, true)}`;
 }
+const falhaDe = (x, motivo) => ({ codigo: x.codigo, ano: x.ano, motivo, telefone: x.telefone || x.ruim });
 const ACOES = { // server call, local copy, and what is said when it works or fails
   enviada: [(x) => api.marcarParabens({ codigo: x.codigo, ano: x.ano }), (x) => D.parabens.push({ codigo: x.codigo, ano: x.ano }), 'marcada como enviada.', 'não ficou marcada como enviada.'],
   tirar: [(x) => api.tirarDaLista({ codigo: x.codigo, fora: true }), (x) => D.tirados.push({ codigo: x.codigo, fora: true }), 'não vai mais aparecer para enviar. Se foi engano, use Voltar para a lista, no fim da tela.', 'não saiu da lista.'],
   voltar: [(x) => api.tirarDaLista({ codigo: x.codigo, fora: false }), (x) => D.tirados.push({ codigo: x.codigo, fora: false }), 'voltou para a lista.', 'não voltou para a lista.'],
+  falha: [(x, m) => api.marcarFalha(falhaDe(x, m)), (x, m) => D.falhas.push(falhaDe(x, m)), 'motivo anotado.', 'o motivo não foi anotado.'],
+  tentar: [(x) => api.marcarFalha(falhaDe(x, 'tentar')), (x) => D.falhas.push(falhaDe(x, 'tentar')), 'voltou para a lista.', 'não voltou para a lista.'],
 };
 async function acaoNiver(b) {
   if (salvando) return dizer('info', 'Ainda salvando. Espere um instante e toque de novo.');
-  const x = [...L.niver.enviar, ...L.niver.tirados].find((i) => i.codigo === b.dataset.codNiver), [gravar, guardar, ok, falhou] = ACOES[b.dataset.acao], rotulo = b.textContent;
+  const x = [...L.niver.enviar, ...L.niver.tirados, ...L.niver.falhas].find((i) => i.codigo === b.dataset.codNiver), [gravar, guardar, ok, falhou] = ACOES[b.dataset.acao], rotulo = b.textContent;
   salvando = true; b.disabled = true; b.textContent = 'Salvando…';
   try {
-    await gravar(x); guardar(x); delete L.niver; delete textos[x.codigo];
+    await gravar(x, b.dataset.motivo); guardar(x, b.dataset.motivo); delete L.niver; delete textos[x.codigo];
     if (aba === 'niver' && !ficha) { desenhar(); $('#main h2').focus({ preventScroll: true }); }
-    dizer('ok pulso', `${x.nome}: ${ok}`);
+    const outro = b.dataset.acao === 'falha' && L.niver?.enviar.find((i) => i.codigo === x.codigo); // the other number in the record is still untried
+    dizer('ok pulso', `${x.nome}: ${ok}${outro ? ` Continua na lista com o outro número, ${fone(outro.telefone)}.` : ''}`);
   } catch (err) {
     b.disabled = false; b.textContent = rotulo; dizer('erro', `${x.nome}: ${falhou} ${err.message}`);
     if (!api.logado()) login(`${x.nome}: ${falhou} ${err.message}`);
