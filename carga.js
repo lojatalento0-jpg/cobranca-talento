@@ -47,23 +47,34 @@ const dia = (v) => {
 const codigo = (v) => String(v ?? '').trim().replace(/\.0+$/, '');
 const numero = (v) => {
   if (typeof v === 'number') return v;
-  const s = String(v ?? '').replace(/R\$|\s/g, '');
-  return Number(s.includes(',') ? s.replaceAll('.', '').replace(',', '.') : s) || 0; // pt-BR text; not a number = 0
+  const s = String(v ?? '').trim().replace(/^R\$\s*/, '').replace(/\s/g, '');
+  if (/^[+-]?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(s)) return Number(s.replaceAll('.', '').replace(',', '.'));
+  if (/^[+-]?\d+(?:[,.]\d+)?$/.test(s)) return Number(s.replace(',', '.'));
+  return NaN;
 };
 // A title that cannot be read stops the load: skipped in silence, the debt would leave the list as if it had been paid.
-const conferir = (r, lido) => { if (!lido && /^\d+$/.test(codigo(r.cod)) && codigo(r.num)) throw new Error(`Não consegui ler a data ou o valor do título ${codigo(r.num)}, do cliente ${codigo(r.cod)}. Tire o relatório de novo no HighSoft.`); };
+const conferir = (r, lido, campo) => {
+  if (!lido && /^\d+$/.test(codigo(r.cod)) && codigo(r.num)) {
+    throw new Error(`Não consegui ler ${campo} do título ${codigo(r.num)}, cliente ${codigo(r.cod)}, arquivo "${r.arquivo || 'relatório'}". Tire o relatório de novo no HighSoft.`);
+  }
+};
 const cartao = (t) => ['CD', 'CC', 'PIX'].includes(String(t ?? '').trim().toUpperCase()); // paid at once: not store credit
 
 // Column = how its header starts, after norm().
 const ABERTOS = { num: 'numtit', venc: 'vencimento', valor: 'vlraberto', nome: 'razaodocliente', cod: 'codcliente', tipo: 'codtipotit', atraso: 'diasatraso' };
 const PAGOS = { num: 'numtitulo', venc: 'vencprorr', valor: 'valoraberto', mov: 'valormov', rec: 'datrecebimento', nome: 'nomecliente', cod: 'codcliente', tipo: 'codtipotitulo' };
-const OPCIONAIS = { juros: 'valorjuros', multa: 'valormulta', desc: 'valordesc' }; // chosen by whoever set the report up: missing = 0
+const AJUSTES = { juros: 'valorjuros', multa: 'valormulta', desc: 'valordesc' };
+const ROTULOS = { juros: 'Valor Juros', multa: 'Valor Multa', desc: 'Valor Desc.' };
 // Which report it is, by its headers (never by the file name). null = neither.
 export function reconhecer(linhas) {
   const i = linhas.findIndex((r) => r.some((c) => norm(c).startsWith('codcliente'))), cab = Array.from(linhas[i] || [], norm);
   for (const [tipo, campos] of Object.entries({ abertos: ABERTOS, pagos: PAGOS })) {
-    const pos = Object.entries({ ...campos, ...OPCIONAIS }).map(([k, ini]) => [k, cab.findIndex((h) => h.startsWith(ini))]);
-    if (pos.every(([k, p]) => p >= 0 || k in OPCIONAIS)) return { tipo, linhas: linhas.slice(i + 1).map((r) => Object.fromEntries(pos.map(([k, p]) => [k, r[p]]))) };
+    const pos = Object.entries({ ...campos, ...(tipo === 'pagos' ? AJUSTES : {}) }).map(([k, ini]) => [k, cab.findIndex((h) => h.startsWith(ini))]);
+    if (pos.every(([k, p]) => p >= 0 || tipo === 'pagos' && k in AJUSTES)) return {
+      tipo,
+      faltando: tipo === 'pagos' ? pos.filter(([k, p]) => k in AJUSTES && p < 0).map(([k]) => ROTULOS[k]) : [],
+      linhas: linhas.slice(i + 1).map((r) => Object.fromEntries(pos.map(([k, p]) => [k, r[p]]))),
+    };
   }
   return null;
 }
@@ -75,16 +86,29 @@ export function montar(abertos, pagos = []) {
   const chave = (r) => { const c = [codigo(r.cod), codigo(r.num), dia(r.venc)]; return c.every(Boolean) && c.join('|'); };
   for (const r of abertos) {
     const k = chave(r), valor = numero(r.valor), atraso = numero(r.atraso);
-    conferir(r, k && !Number.isNaN(valor)); if (!k) continue;
+    conferir(r, k, 'o vencimento');
+    conferir(r, Number.isFinite(valor), 'Vlr. Aberto');
+    if (!k) continue;
     if (atraso > 0) { const d = somar(dia(r.venc), atraso); datas[d] = (datas[d] || 0) + 1; }
     if (cartao(r.tipo) || !valor) continue;
     clientes[codigo(r.cod)] ||= String(r.nome ?? '').trim() || codigo(r.cod);
     A.set(k, cent((A.get(k) || 0) + valor)); // negative = return credit, kept as it is
   }
   pagos.forEach((linhas, i) => linhas.forEach((r) => {
-    const k = chave(r), rec = dia(r.rec), valor = numero(r.valor), mov = numero(r.mov), linha = [k, rec, mov].join('|');
-    const baixa = mov - numero(r.juros) - numero(r.multa) + numero(r.desc); // what comes off the balance (exact on 99.4% of 11,610 real titles); below zero = interest partly forgiven
-    conferir(r, k && rec && !Number.isNaN(valor + baixa)); if (!k || !rec || cartao(r.tipo) || valor <= 0) return;
+    if (cartao(r.tipo)) return;
+    const k = chave(r), rec = dia(r.rec), valor = numero(r.valor), mov = numero(r.mov);
+    const ajuste = (v) => v == null || String(v).trim() === '' ? 0 : numero(v);
+    const juros = ajuste(r.juros), multa = ajuste(r.multa), desc = ajuste(r.desc);
+    conferir(r, k, 'o vencimento');
+    conferir(r, rec, 'Dat. Recebimento');
+    conferir(r, Number.isFinite(valor), 'Valor Aberto');
+    conferir(r, Number.isFinite(mov), 'Valor Mov.');
+    conferir(r, Number.isFinite(juros), 'Valor Juros');
+    conferir(r, Number.isFinite(multa), 'Valor Multa');
+    conferir(r, Number.isFinite(desc), 'Valor Desc.');
+    if (!k || !rec || valor <= 0) return;
+    const linha = [k, rec, mov].join('|');
+    const baixa = mov - juros - multa + desc; // what comes off the balance
     if (!visto.has(linha)) visto.set(linha, i); else if (visto.get(linha) !== i) return; // reports with overlapping periods
     P.set(k, [...(P.get(k) || []), { rec, valor, mov: Math.max(mov, 0), baixa: Math.max(baixa, 0), nome: String(r.nome ?? '').trim() }]);
   }));
@@ -108,15 +132,42 @@ export function montar(abertos, pagos = []) {
 }
 
 export async function lerArquivos(arquivos) {
-  const r = { abertos: [], pagos: [] };
+  const r = { abertos: [], pagos: [] }, faltando = [];
   for (const f of arquivos) {
     const lido = await f.arrayBuffer().then(lerXlsx).then(reconhecer).catch((e) => { console.error(e); return null; });
     if (!lido) throw new Error(`"${f.name}" não é um dos dois relatórios do HighSoft, ou não está em Excel (.xlsx).`);
-    r[lido.tipo].push(lido.linhas);
+    if (lido.faltando.length) faltando.push(`"${f.name}": ${lido.faltando.join(', ')}`);
+    r[lido.tipo].push(lido.linhas.map((linha) => ({ ...linha, arquivo: f.name })));
   }
+  if (faltando.length) throw new Error(`Faltam colunas no relatório de títulos pagos (${faltando.join('; ')}). Exporte novamente com essas colunas. Nada foi salvo.`);
   if (!r.abertos.length) throw new Error('Falta o relatório de contas em aberto. O de títulos pagos entra sempre junto com ele.');
   if (r.abertos.length > 1) throw new Error('Escolha só um relatório de contas em aberto, o mais novo.');
   const carga = montar(r.abertos[0], r.pagos);
   if (!carga.data) throw new Error('Não achei a data deste relatório. Tire de novo no HighSoft, sem filtro de cliente nem de data.');
   return carga;
+}
+
+// ---- Birthday report: HighSoft screen "Consulta Clientes Aniversariantes", saved as RTF. Fixed-width columns, header repeated on every page. ----
+const COLUNAS = ['Codigo', 'Razao Social', 'Endereco', 'Telefone', 'Cidade', 'Data Nascto'];
+const cp1252 = new TextDecoder('windows-1252');
+export function lerAniversarios(buffer, arquivo) {
+  const rtf = cp1252.decode(buffer), pessoas = []; let pos = null, semData = 0;
+  if (!rtf.startsWith('{\\rtf') || !rtf.includes('Relatorio de Clientes Aniversariantes')) throw new Error(`"${arquivo}" não é o relatório de aniversariantes do HighSoft em RTF. Nada foi salvo.`);
+  const linhas = rtf.split(/\\par\r?\n/).map((l) => l.replace(/\\'([\da-f]{2})/gi, (_, h) => cp1252.decode(Uint8Array.of(parseInt(h, 16)))).replace(/\\([\\{}])/g, '$1')); // one character each, so the columns stay in place
+  for (const l of linhas) {
+    if (l.startsWith('Codigo')) {
+      pos = COLUNAS.map((c) => l.indexOf(c));
+      if (pos.some((p, i) => p < 0 || i && p <= pos[i - 1])) throw new Error(`"${arquivo}" veio com colunas diferentes do esperado. Nada foi salvo.`);
+      continue;
+    }
+    if (!pos) continue;
+    const [cod, nome, , telefone, , nasc] = pos.map((p, i) => l.slice(p, pos[i + 1]).trim());
+    if (!/^\d+$/.test(cod)) { if (/^\d\d\/\d\d\/\d{4}$/.test(nasc)) throw new Error(`Não consegui ler o código de um cliente em "${arquivo}". Nada foi salvo.`); continue; }
+    if (!/\d/.test(nasc)) { semData++; continue; } // HighSoft lists every client without a birth date, whatever the period
+    const m = nasc.match(/^(0[1-9]|[12]\d|3[01])\/(0[1-9]|1[0-2])\/\d{4}$/);
+    if (!m) throw new Error(`Não consegui ler a data de nascimento do cliente ${cod} em "${arquivo}". Confira o cadastro no HighSoft. Nada foi salvo.`);
+    pessoas.push([cod, nome || cod, telefone, `${m[2]}-${m[1]}`]);
+  }
+  if (!pessoas.length) throw new Error(`"${arquivo}" não tem nenhum cliente com data de nascimento. Confira o mês e os dias escolhidos no HighSoft. Nada foi salvo.`);
+  return { pessoas, semData };
 }

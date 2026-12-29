@@ -74,7 +74,7 @@ dialog h2 { margin-bottom:10px; font-size:20px; } dialog ol { margin:0 0 16px; p
 .arquivo span { color:var(--suave); font-size:15px; } .arquivo svg { width:32px; height:32px; fill:none; stroke:var(--marca-escura); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 .arquivo input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
 .arquivo:focus-within { outline:3px solid var(--info); outline-offset:2px; } @media (hover:hover) { .arquivo:hover { border-color:var(--marca); background:var(--cartao); } }
-#carga-aviso:not(:empty) { margin-top:14px; } #carga-aviso .aviso { margin:12px 0 0; }
+#carga-aviso:not(:empty), #carga-niver-aviso:not(:empty) { margin-top:14px; } #carga-aviso .aviso, #carga-niver-aviso .aviso { margin:12px 0 0; }
 .acoes { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; } .acoes .btn { flex:1 1 150px; }
 #gravar.salvo { background:var(--ok); border-color:var(--ok); color:#fff; }
 
@@ -99,3 +99,7 @@ dialog h2 { margin-bottom:10px; font-size:20px; } dialog ol { margin:0 0 16px; p
 }
 @media (max-width:340px) { .topo img { display:none; } }
 .titulos .cab { font-weight:700; } .titulos { margin-top:14px; border-top:2px solid var(--linha); padding-top:10px; } .titulos small { display:block; font-size:13px; opacity:.7; }
+/* Aniversários */
+.niver { margin-bottom:14px; } .niver textarea { field-sizing:content; } .niver .linha { align-items:center; } .niver h3 { min-width:0; overflow-wrap:anywhere; } .niver .chip { flex:none; } .niver .campo { margin:12px 0 0; } .niver .aviso { margin:10px 0 0; } .rl small { display:block; font-size:13px; color:var(--suave); }
+@media (max-width:480px) { html { scroll-padding-top:200px; } #nav { display:grid; grid-template-columns:1fr 1fr; } }
+#main > h2 + .aviso { margin-top:12px; } #main > [data-carregar] { display:flex; margin:14px 0 16px; }

@@ -106,6 +106,13 @@ const DEMO = {
     { id: 9, cliente: '1004', quando: somar(-4) + 'T10:00:00', canal: 'telefone', resultado: 'prometeu', promessa_em: hoje },
   ],
   config: { pix: 'pix@exemplo.com.br', dados_de: somar(-1) },
+  aniversariantes: [
+    ['2001', 'ANA EXEMPLO DA SILVA', '(48) 90000-0011', 0], ['2002', 'BRUNO EXEMPLO', '(    )9000-0012', 0], ['2003', 'CARLA EXEMPLO', '(48) 3000-0013', 0],
+    ['1002', 'PEDREIRO EXEMPLO B', '(48) 90000-0099', 0], ['2004', 'DIEGO EXEMPLO', '048 90000-0014', -1], ['2005', 'ELISA EXEMPLO', '(48) 90000-0015', -2], ['2006', 'FELIPE EXEMPLO', '(48) 90000-0016', 0],
+    ['2007', 'GILDA EXEMPLO (FALECIDA)', '(48) 90000-0017', 0], ['2008', 'HEITOR EXEMPLO', '(48) 90000-0018', 1],
+  ].map(([codigo, nome, telefone, n]) => ({ codigo, nome, telefone, aniversario: somar(n).slice(5) })),
+  tirados: [],
+  parabens: [{ codigo: '2006', ano: +hoje.slice(0, 4) }],
 };
 
 export const api = {
@@ -131,21 +138,38 @@ export const api = {
       const resto = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(total / 1000) - 1) }, (_, i) => pedir(url((i + 1) * 1000))));
       return primeira.concat(...resto);
     };
-    const [clientes, titulos, contatos, config] = await Promise.all([
+    const [clientes, titulos, contatos, config, aniversariantes, parabens, tirados] = await Promise.all([
       todos('cob_clientes', 'codigo,nome,telefone,sem_cobranca', 'codigo'),
       todos('cob_titulos', 'cliente,numero,vencimento,valor,pago_em,valor_pago,saiu_em', 'id'),
       todos('cob_contatos', 'id,cliente,quando,canal,resultado,promessa_em,obs', 'id'),
       pedir('/rest/v1/cob_config?select=chave,valor'),
+      todos('cob_aniversariantes', 'codigo,nome,telefone,aniversario', 'codigo'),
+      todos('cob_parabens', 'codigo,ano', 'codigo,ano'),
+      todos('cob_niver_tirados', 'codigo,fora', 'id'),
     ]);
     if (!config.length) throw new Error('Este login não tem acesso à Cobrança. Saia e entre com outro login.'); // the database hides every row from other logins: never show that as "nobody to charge"
     // numeric columns may arrive as text; sums must never concatenate
     titulos.forEach((t) => { t.valor = Number(t.valor) || 0; if (t.valor_pago != null) t.valor_pago = Number(t.valor_pago) || 0; });
-    return { clientes, titulos, contatos, config: Object.fromEntries(config.map((x) => [x.chave, x.valor])) };
+    return { clientes, titulos, contatos, aniversariantes, parabens, tirados, config: Object.fromEntries(config.map((x) => [x.chave, x.valor])) };
   },
   // One load of the HighSoft reports, all or nothing in the database. confirma = save even if it takes too many titles off the list.
   async importar(c, confirma) {
     if (!ao_vivo) { DEMO.config.dados_de = c.data; return; }
     await pedir('/rest/v1/rpc/cob_importar', { method: 'POST', body: JSON.stringify({ p_data: c.data, p_clientes: c.clientes, p_abertos: c.abertos, p_pagos: c.pagos, p_confirma: Boolean(confirma) }) });
+  },
+  // Adds or updates by client code; whoever is not in the file stays as it was (one file per month).
+  async importarAniversarios(pessoas) {
+    if (ao_vivo) return pedir('/rest/v1/rpc/cob_importar_aniversarios', { method: 'POST', body: JSON.stringify({ p_lista: pessoas }) });
+    const m = new Map(DEMO.aniversariantes.map((a) => [a.codigo, a]));
+    pessoas.forEach(([codigo, nome, telefone, aniversario]) => m.set(codigo, { codigo, nome, telefone, aniversario })); DEMO.aniversariantes = [...m.values()];
+  },
+  // One greeting per client per year. Already marked on the other computer = same result, not an error.
+  async marcarParabens(p) {
+    if (ao_vivo) await pedir('/rest/v1/cob_parabens', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates' }, body: JSON.stringify(p) });
+  },
+  // Taken off the birthday list by hand, or put back: always a new row, nothing is erased.
+  async tirarDaLista(t) {
+    if (ao_vivo) await pedir('/rest/v1/cob_niver_tirados', { method: 'POST', body: JSON.stringify(t) });
   },
   async registrarContato(c) {
     if (!ao_vivo) { return { ...c, id: Date.now(), quando: new Date().toISOString() }; }

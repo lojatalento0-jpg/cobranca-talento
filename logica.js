@@ -65,11 +65,13 @@ export const TEXTOS = [
 ];
 export const PROMESSA_HOJE = 'Bom dia, *{nome}*! Tudo bem? 😊\n\nAqui é da Loja Talento. Passando para lembrar do nosso combinado de pagamento para hoje, no valor atualizado de *{valor}*.\n\nVocê pode pagar aqui na loja ou pelo Pix *{pix}*. Assim que pagar, se puder, nos mande o comprovante por aqui.\n\nMuito obrigado!';
 const EMPRESA = /LTDA|EIRELI| ME$|S\/A|S\.A\.|COOPERATIVA|IGREJA|CONSTRUTORA|INDUSTRIA|COMERCIO|MOVEIS|FARMACIA|ASSOCIA|CONDOMINIO/; // called by the full name, a person by the first
+export const WHATS = /^55\d{10,11}$/; // phone format WhatsApp accepts
+const chamar = (nome) => { const n = String(nome || '').trim().toUpperCase(); return (EMPRESA.test(n) ? n : n.split(/\s+/)[0]).toLowerCase().replace(/(^|\P{L})\p{L}/gu, (c) => c.toUpperCase()); };
 // Ready-to-send WhatsApp text (the cashier presses send; nothing is sent by the app). null = nothing to charge, or a case for the law office.
 export function mensagemWhats(nome, s, pix, prometeuHoje) {
   if (!s.desde || s.cobrar < 1 || s.atraso >= ESCRITORIO) return null;
-  const n = String(nome || '').trim().toUpperCase(), v = {
-    nome: (EMPRESA.test(n) ? n : n.split(/\s+/)[0]).toLowerCase().replace(/(^|\P{L})\p{L}/gu, (c) => c.toUpperCase()),
+  const v = {
+    nome: chamar(nome),
     valor: s.cobrar.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), vencimento: s.desde.split('-').reverse().join('/'), pix,
   };
   return (prometeuHoje ? PROMESSA_HOJE : TEXTOS.find(([de]) => s.atraso >= de)[1]).replace(/\{(\w+)\}/g, (_, k) => v[k]);
@@ -146,6 +148,52 @@ export function sugestao({ s, p, pr, k }) {
   else [acao, motivo] = [`Cobrar por ${canal ? rotuloCanal(canal.canal) : 'WhatsApp'}`, canal ? 'é o canal que mais responde' : k.length ? 'nenhum canal se destacou ainda' : 'ainda sem histórico de cobranças'];
   return { acao, motivo, poucosDados: k.length < 3 };
 }
+
+// ---- Birthdays ----
+export const ATRASADOS = 3; // days back still shown when not sent: covers the weekend plus a holiday on Friday
+const mesmoDia = (md, iso) => md === iso.slice(5) || md === '02-29' && iso.endsWith('02-28') && add(iso, 1).endsWith('03-01'); // born on Feb 29: Feb 28 in common years
+const SEM_VIDA = /ESP[OÓ]LIO|[OÓ]BITO/i; // more marks of a deceased client, besides FORA
+// HighSoft phone fields are free text: "(  )   -", no area code, leading zeros, no 9, words glued to it. Only mobile numbers are accepted.
+// conferir: the area code (48) or the 9 was guessed. null = empty, landline or unreadable.
+export function foneZap(bruto) {
+  for (const parte of String(bruto || '').match(/[\d()\s.+-]{8,}/g) || []) {
+    let n = parte.replace(/\D/g, '').replace(/^0+/, ''), conferir = false;
+    if (/^55\d{10,11}$/.test(n)) n = n.slice(2).replace(/^0+/, '');
+    if (n.length === 8 || n.length === 9) { n = '48' + n; conferir = true; }
+    if (/^\d\d[6-9]\d{7}$/.test(n)) { n = n.slice(0, 2) + '9' + n.slice(2); conferir = true; }
+    if (/^[1-9][1-9]9\d{8}$/.test(n)) return { tel: '55' + n, conferir };
+  }
+  return null;
+}
+// The number already used for charging wins; the one in the birthday report confirms it or raises a warning.
+function escolherFone(a, c) {
+  const h = foneZap(a.telefone), k = foneZap(c?.telefone), f = k || h;
+  if (!f) return { telefone: '', outro: '', conferir: false };
+  const igual = k && h && k.tel === h.tel;
+  return { telefone: f.tel, outro: k && h && !igual ? h.tel : '', conferir: igual ? k.conferir && h.conferir : f.conferir };
+}
+// lista: { codigo, nome, telefone, aniversario: 'MM-DD' }. tirados: { codigo, fora }, oldest first, the last one wins. Never reads titles: this screen knows nothing about debts.
+// Same exclusions as charging: deceased, law office, or asked not to be contacted.
+export function aniversariantes(lista, clientes, parabens, tirados, hoje) {
+  const C = new Map(clientes.map((c) => [c.codigo, c])), feitos = new Set(parabens.map((p) => `${p.codigo}|${p.ano}`)), tirado = new Map(tirados.map((t) => [t.codigo, t.fora]));
+  const r = { enviar: [], semWhats: [], enviadas: [], tirados: [], fora: 0 };
+  for (let n = 0; n <= ATRASADOS; n++) {
+    const dia = add(hoje, -n), ano = +dia.slice(0, 4); // year of the birthday, not of today: Dec 31 seen on Jan 2
+    lista.filter((a) => mesmoDia(a.aniversario, dia)).forEach((a) => {
+      const c = C.get(a.codigo), x = { codigo: a.codigo, nome: a.nome, ...escolherFone(a, c), dia, ano, atras: n };
+      if (c?.sem_cobranca || FORA.test(a.nome) || FORA.test(c?.nome) || SEM_VIDA.test(a.nome)) r.fora++;
+      else if (tirado.get(a.codigo)) r.tirados.push(x);
+      else if (feitos.has(`${a.codigo}|${ano}`)) r.enviadas.push(x);
+      else (x.telefone ? r.enviar : r.semWhats).push(x);
+    });
+  }
+  return r;
+}
+// Months nobody was loaded for: today's and, in the last days of a month, the next one. An empty list must not read as "nobody today".
+export const mesesFaltando = (lista, hoje) => [...new Set([hoje, add(hoje, 5)].map((d) => d.slice(5, 7)))].filter((m) => !lista.some((a) => a.aniversario.startsWith(m)));
+export const quandoFoi = ({ dia, atras }) => { const d = NOMES_DIA[new Date(dia).getUTCDay()]; return !atras ? 'hoje' : atras === 1 ? 'ontem' : `${['sábado', 'domingo'].includes(d) ? 'no' : 'na'} ${d}`; };
+// Owner's text (2026-12-29), word for word; only the name changes. Same text for the days before.
+export const mensagemNiver = (x) => `Olá, ${chamar(x.nome)}! Aqui é da Loja Talento.\n\nParabéns pelo seu dia! Um só dia não é suficiente para dizer o quanto sua parceria é importante para nós. Mesmo assim, desejamos um dia de muita felicidade, que o seu aniversário seja incrível e que Deus abençoe grandemente a sua Vida. Esperamos ter você conosco por muitos e muitos outros aniversários.`;
 
 // ---- Summary screen ----
 export function resumoGeral(clientes, titulos, contatos, hoje) {

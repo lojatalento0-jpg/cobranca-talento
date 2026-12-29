@@ -10,14 +10,14 @@
   <meta name="referrer" content="no-referrer">
   <title>Cobrança Talento</title>
   <link rel="manifest" href="manifest.webmanifest?v=2">
-  <link rel="icon" href="icon-192.png">
+  <link rel="icon" href="cobranca.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="preconnect" href="https://mltpoyujzdvenlvzopia.supabase.co" crossorigin>
-  <link rel="modulepreload" href="api.js?v=10">
-  <link rel="modulepreload" href="logica.js?v=10">
-  <link rel="modulepreload" href="carga.js?v=10">
+  <link rel="modulepreload" href="api.js?v=12">
+  <link rel="modulepreload" href="logica.js?v=12">
+  <link rel="modulepreload" href="carga.js?v=12">
   <link rel="stylesheet" href="padrao.css?v=1">
-  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
   <header class="topo">
@@ -28,6 +28,7 @@
       <button type="button" class="btn" data-v="hoje">Cobrar hoje</button>
       <button type="button" class="btn" data-v="clientes">Clientes</button>
       <button type="button" class="btn" data-v="resumo">Resumo</button>
+      <button type="button" class="btn" data-v="niver">Aniversários</button>
     </nav>
     <button type="button" class="btn" id="atualizar" hidden aria-label="Recarregar a tela" title="Recarregar a tela"><span>↻</span></button>
     <button type="button" class="btn" id="sair" hidden>Sair</button>
@@ -39,14 +40,25 @@
     <h2 id="carga-titulo">Atualizar dados</h2>
     <ol>
       <li><b>Todo dia:</b> o relatório de contas em aberto, sem filtro.<span>Baixa por Lote Títulos Receber com Composição</span></li>
-      <li><b>Uma vez por semana, junto com ele:</b> o de títulos pagos.<span>Consulta dos Títulos Baixados com Composição</span><span id="pagos-ate"></span></li>
+      <li><b>Uma vez por semana, junto com ele:</b> o de títulos pagos.<span>Consulta dos Títulos Baixados com Composição</span><span>Inclua Valor Juros, Valor Multa e Valor Desc. Sem essas colunas, a carga é bloqueada.</span><span id="pagos-ate"></span></li>
     </ol>
     <label class="arquivo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><b>Escolher os arquivos do HighSoft</b><span>ou arraste para cá</span><input id="arquivos" type="file" accept=".xlsx" multiple></label>
     <div id="carga-aviso" role="status"></div>
     <div class="acoes"><button type="button" class="btn principal" id="gravar" hidden>Salvar</button><button type="button" class="btn" id="fechar-carga">Cancelar</button></div>
   </dialog>
+  <dialog id="carga-niver" aria-labelledby="carga-niver-titulo">
+    <h2 id="carga-niver-titulo">Carregar aniversários</h2>
+    <ol>
+      <li>No HighSoft, abra <b>Consulta Clientes Aniversariantes</b>.</li>
+      <li>Escolha o mês, do dia 1 ao dia 31, e consulte.</li>
+      <li>Salve o relatório em RTF e escolha o arquivo aqui.<span>Um arquivo por mês. Carregar um mês não apaga os outros.</span></li>
+    </ol>
+    <label class="arquivo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><b>Escolher os arquivos do HighSoft</b><span>ou arraste para cá</span><input id="arquivos-niver" type="file" accept=".rtf" multiple></label>
+    <div id="carga-niver-aviso" role="status"></div>
+    <div class="acoes"><button type="button" class="btn principal" id="gravar-niver" hidden>Salvar</button><button type="button" class="btn" id="fechar-niver">Cancelar</button></div>
+  </dialog>
   <noscript>Ative o JavaScript para usar a Cobrança.</noscript>
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=10"></script>
+  <script type="module" src="app.js?v=12"></script>
 </body>
 </html>

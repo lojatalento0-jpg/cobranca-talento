@@ -1,6 +1,6 @@
-import { api } from './api.js?v=10'; // same ?v= on every file: bump all together on publish
-import { FAIXAS, FORA, perfil, situacao, reacao, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats } from './logica.js?v=10';
-import { lerArquivos } from './carga.js?v=10';
+import { api } from './api.js?v=12'; // same ?v= on every file: bump all together on publish
+import { FAIXAS, FORA, perfil, situacao, reacao, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando } from './logica.js?v=12';
+import { lerArquivos, lerAniversarios } from './carga.js?v=12';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -14,10 +14,11 @@ const semAcento = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const emGeral = (n) => n ? `${Math.abs(n)} ${Math.abs(n) === 1 ? 'dia' : 'dias'} ${n < 0 ? 'antes' : 'depois'}` : 'no dia';
 const RESULTADOS = { sem_resposta: 'Sem resposta', respondeu: 'Respondeu', prometeu: 'Prometeu pagar', pagou: 'Pagou', recusou: 'Recusou' };
 const linha = (rot, v, cor = '') => `<div class="rl"><span>${cor ? `<i class="ponto ${cor}"></i>` : ''}${rot}</span><b>${brl(v)}</b></div>`;
-const VAZIO = () => ({ clientes: [], titulos: [], contatos: [], config: {} });
+const VAZIO = () => ({ clientes: [], titulos: [], contatos: [], aniversariantes: [], parabens: [], tirados: [], config: {} });
 let D = VAZIO(), aba = 'hoje', filtro = '', busca = '', ficha = null;
 let T = new Map(), K = new Map(), R = {}; // titles/contacts by client; per-client summary cache
 const MAX = 150; // cards drawn at once; the rest is reached by search
+let textos = {}; // birthday messages edited on screen, kept while the list is redrawn
 let L = {}; // whole-list results (Cobrar hoje, Resumo): recomputed only when data changes, not on every tab switch
 const indexar = () => { D.clientes.forEach((c) => { c.sem_cobranca ||= FORA.test(c.nome); }); T = agrupar(D.titulos); K = agrupar(D.contatos); R = {}; L = {}; };
 
@@ -82,12 +83,13 @@ function telaResumo() {
     ${lista('Maiores devedores em atraso', 'Valor vencido, já com juros até hoje.', g.maiores)}`;
 }
 const fone = (n) => { const m = String(n || '').match(/^55(\d\d)(\d{4,5})(\d{4})$/); return m ? `(${m[1]}) ${m[2]}-${m[3]}` : n || 'sem telefone'; };
+const linkZap = (tel, msg) => `https://wa.me/${tel}?text=${encodeURIComponent(msg)}`;
 function zap({ c, s, e }) {
   if (c.sem_cobranca) return '<p class="aviso atencao"><b>Não cobrar.</b> Está com o escritório, faleceu, ou foi pedido para não cobrar.</p>';
   const msg = mensagemWhats(c.nome, s, D.config.pix, e.promessa === api.hoje);
   if (!msg) return '';
-  if (!/^55\d{10,11}$/.test(c.telefone || '')) return '<p class="meta">Sem WhatsApp cadastrado na Carteira.</p>';
-  return `<a class="btn principal largo" id="zap" href="https://wa.me/${c.telefone}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener noreferrer">Cobrar pelo WhatsApp</a>`;
+  if (!WHATS.test(c.telefone || '')) return '<p class="meta">Sem WhatsApp cadastrado na Carteira.</p>';
+  return `<a class="btn principal largo" id="zap" href="${linkZap(c.telefone, msg)}" target="_blank" rel="noopener noreferrer">Cobrar pelo WhatsApp</a>`;
 }
 // Each open title under the total, oldest first, without interest: the sum is what HighSoft shows.
 function abertos(t) {
@@ -125,10 +127,45 @@ function telaFicha(cod) {
     <h3>Títulos</h3><div class="cartao rolar"><table><tr><th>Título</th><th>Vence</th><th>Valor</th><th>Pago em</th></tr>${[...t].sort((a, b) => b.vencimento.localeCompare(a.vencimento)).map((x) => `<tr><td>${esc(x.numero)}${x.valor < 0 ? ' (crédito)' : ''}</td><td>${data(x.vencimento)}</td><td>${brl(x.valor)}</td><td>${!x.pago_em && x.saiu_em ? `saiu do HighSoft até ${data(x.saiu_em)}` : data(x.pago_em)}</td></tr>`).join('')}</table></div>`;
 }
 
+// Birthdays: no amounts and no link to the client's page, which shows the debt.
+function telaNiver() {
+  const faltam = mesesFaltando(D.aniversariantes, api.hoje).map((m) => new Date(2000, m - 1).toLocaleDateString('pt-BR', { month: 'long' })).join(' e ');
+  const titulo = `<h2 tabindex="-1">Aniversários</h2>${faltam ? `<p class="aviso atencao">Os aniversários de <b>${faltam}</b> ainda não foram carregados.</p>` : ''}<button type="button" class="btn" data-carregar>Carregar aniversários</button>`;
+  if (!D.aniversariantes.length) return titulo;
+  const g = (L.niver ||= aniversariantes(D.aniversariantes, D.clientes, D.parabens, D.tirados, api.hoje));
+  const quando = (x) => x.atras ? `Foi ${quandoFoi(x)}, ${data(x.dia)}` : 'Hoje';
+  const nomes = (rot, nota, l, volta) => l.length ? `<h3>${rot} (${l.length})</h3>${nota ? `<p class="meta">${nota}</p>` : ''}<div class="cartao">${l.map((x) => `<div class="rl"><span>${esc(x.nome)}<small>código ${esc(x.codigo)}</small></span>${volta ? `<button type="button" class="btn" data-acao="voltar" data-cod-niver="${esc(x.codigo)}" aria-label="Voltar para a lista: ${esc(x.nome)}">Voltar para a lista</button>` : `<span class="meta">${quando(x)}</span>`}</div>`).join('')}</div>` : '';
+  return `${titulo}<p class="meta"><b>${g.enviar.length} para enviar.</b> Confira a mensagem, abra o WhatsApp e envie. Depois, toque em Marcar como enviada.</p>
+    ${g.fora ? `<p class="meta">Fora da lista: ${g.fora} (falecido, com o escritório ou pediu para não receber mensagem).</p>` : ''}
+    <div class="lista">${g.enviar.map((x) => { const msg = textos[x.codigo] ?? mensagemNiver(x); return `<section class="cartao niver" data-niver="${esc(x.codigo)}"><div class="linha"><h3>${esc(x.nome)}</h3><span class="chip${x.atras ? ' amarelo' : ' verde'}">${quando(x)}</span></div><p class="meta">${esc(fone(x.telefone))}</p>
+      ${x.outro ? `<p class="aviso atencao">Confira o número: no relatório do HighSoft está ${esc(fone(x.outro))}.</p>` : x.conferir ? '<p class="aviso atencao">Confira o número: no cadastro faltava o DDD ou o 9.</p>' : ''}
+      <label class="campo">Mensagem<textarea rows="7" maxlength="1000">${esc(msg)}</textarea></label>
+      <div class="acoes"><a class="btn principal" href="${esc(linkZap(x.telefone, msg))}" target="_blank" rel="noopener noreferrer" aria-label="Abrir o WhatsApp de ${esc(x.nome)}">Abrir no WhatsApp</a><button type="button" class="btn" data-acao="enviada" data-cod-niver="${esc(x.codigo)}" aria-label="Marcar como enviada: ${esc(x.nome)}">Marcar como enviada</button><button type="button" class="btn" data-acao="tirar" data-cod-niver="${esc(x.codigo)}" aria-label="Não enviar mais: ${esc(x.nome)}">Não enviar mais</button></div></section>`; }).join('') || '<p class="vazio">Nenhuma mensagem para enviar agora.</p>'}</div>
+    ${nomes('Sem WhatsApp', 'Fazem aniversário, mas não têm número de WhatsApp no cadastro.', g.semWhats)}${nomes('Já enviadas', '', g.enviadas)}${nomes('Tirados da lista', 'Não aparecem mais para enviar, nem nos próximos anos.', g.tirados, true)}`;
+}
+const ACOES = { // server call, local copy, and what is said when it works or fails
+  enviada: [(x) => api.marcarParabens({ codigo: x.codigo, ano: x.ano }), (x) => D.parabens.push({ codigo: x.codigo, ano: x.ano }), 'marcada como enviada.', 'não ficou marcada como enviada.'],
+  tirar: [(x) => api.tirarDaLista({ codigo: x.codigo, fora: true }), (x) => D.tirados.push({ codigo: x.codigo, fora: true }), 'não vai mais aparecer para enviar. Se foi engano, use Voltar para a lista, no fim da tela.', 'não saiu da lista.'],
+  voltar: [(x) => api.tirarDaLista({ codigo: x.codigo, fora: false }), (x) => D.tirados.push({ codigo: x.codigo, fora: false }), 'voltou para a lista.', 'não voltou para a lista.'],
+};
+async function acaoNiver(b) {
+  if (salvando) return dizer('info', 'Ainda salvando. Espere um instante e toque de novo.');
+  const x = [...L.niver.enviar, ...L.niver.tirados].find((i) => i.codigo === b.dataset.codNiver), [gravar, guardar, ok, falhou] = ACOES[b.dataset.acao], rotulo = b.textContent;
+  salvando = true; b.disabled = true; b.textContent = 'Salvando…';
+  try {
+    await gravar(x); guardar(x); delete L.niver; delete textos[x.codigo];
+    if (aba === 'niver' && !ficha) { desenhar(); $('#main h2').focus({ preventScroll: true }); }
+    dizer('ok pulso', `${x.nome}: ${ok}`);
+  } catch (err) {
+    b.disabled = false; b.textContent = rotulo; dizer('erro', `${x.nome}: ${falhou} ${err.message}`);
+    if (!api.logado()) login(`${x.nome}: ${falhou} ${err.message}`);
+  } finally { salvando = false; }
+}
+
 let saindo = false;
 function login(motivo = '') { // motivo: why the person has to sign in again (expired session)
   if (saindo) return;
-  D = VAZIO(); indexar(); // shared computer: nothing of the ended session stays behind the sign-in form
+  D = VAZIO(); textos = {}; indexar(); // shared computer: nothing of the ended session stays behind the sign-in form
   $('#nav').hidden = $('#dados').hidden = $('#atualizar').hidden = $('#sair').hidden = true; $('#quem').textContent = 'Contas a receber';
   $('#main').innerHTML = `<form class="cartao entrada" id="login"><img src="logo.png" alt="Talento Construção, Móveis e Decoração"><h2>Entre na Cobrança</h2><div id="msg" role="alert">${motivo ? `<p class="aviso atencao">${esc(motivo)}</p>` : ''}</div><label class="campo">E-mail<input name="email" type="email" autocomplete="username" required></label><label class="campo">Senha<input name="senha" type="password" autocomplete="current-password" required></label><button type="submit" class="btn principal largo">Entrar</button></form>`;
   $('#login').onsubmit = async (e) => {
@@ -139,8 +176,9 @@ function login(motivo = '') { // motivo: why the person has to sign in again (ex
 let rolagem = 0, daLista = false; // list scroll position, restored when coming back from a client; false = opened by address, there is nothing to go back to
 function desenhar() {
   if (saindo || carregando || !D.config.dados_de) return; // nothing loaded: an empty list would read as "nobody to charge"
-  $('#main').innerHTML = ficha ? telaFicha(ficha) : aba === 'hoje' ? telaHoje() : aba === 'resumo' ? telaResumo() : telaClientes();
+  $('#main').innerHTML = ficha ? telaFicha(ficha) : aba === 'hoje' ? telaHoje() : aba === 'resumo' ? telaResumo() : aba === 'niver' ? telaNiver() : telaClientes();
   document.querySelectorAll('#nav button').forEach((b) => b.setAttribute('aria-current', b.dataset.v === aba && !ficha ? 'page' : 'false'));
+  $('#dados').hidden = aba === 'niver' && !ficha; // that notice is about charging
   $('#abrir-carga').classList.toggle('principal', velhos() > 0 && !ficha); // one red button per screen: on a client it is the WhatsApp one
   if ($('#busca')) { let t; $('#busca').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { busca = e.target.value; $('#lista').innerHTML = listaClientes(); }, 150); }; }
   if (ficha) {
@@ -153,9 +191,16 @@ function desenhar() {
 $('#main').onclick = (e) => {
   const c = e.target.closest('[data-cod]');
   if (c) { rolagem = scrollY; daLista = true; location.hash = 'c=' + encodeURIComponent(c.dataset.cod); return; } // hash: phone Back returns to the list
+  if (e.target.closest('[data-carregar]')) { abrirNiver(); return; }
+  const m = e.target.closest('[data-acao]');
+  if (m) { acaoNiver(m); return; }
   const f = e.target.closest('[data-f]');
   if (f) { filtro = f.dataset.f; document.querySelectorAll('[data-f]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.f === filtro)); $('#lista').innerHTML = listaClientes(); }
 };
+$('#main').addEventListener('input', (e) => { // the link always carries what is written on screen
+  const n = e.target.closest('[data-niver]'); if (!n) return;
+  const cod = n.dataset.niver; textos[cod] = e.target.value; n.querySelector('a').href = linkZap(L.niver.enviar.find((x) => x.codigo === cod).telefone, e.target.value);
+});
 const daHash = () => { const m = location.hash.match(/^#c=(.+)$/); const cod = m ? decodeURIComponent(m[1]) : null; return cod && D.clientes.some((x) => x.codigo === cod) ? cod : null; };
 addEventListener('hashchange', () => { const antes = ficha; ficha = daHash(); desenhar(); scrollTo(0, ficha ? 0 : antes ? rolagem : 0); $('#main h2')?.focus({ preventScroll: true }); });
 let salvando = false;
@@ -239,6 +284,32 @@ $('#gravar').onclick = async () => {
     pedirOk(Boolean(err.confirmar)); avisar(`<p class="aviso ${confirma ? 'atencao' : 'erro'}">${esc(err.message)}</p>`);
     if (!api.logado()) { $('#carga').close(); login('O relatório não foi salvo. ' + err.message); }
   } finally { travar(false); }
+};
+// ---- Carregar aniversários: same steps, for the RTF report ----
+let pessoas = null;
+const avisarNiver = (html) => { $('#carga-niver-aviso').innerHTML = html; }, zerarNiver = () => { pessoas = null; avisarNiver(''); $('#gravar-niver').hidden = true; };
+const abrirNiver = () => { zerarNiver(); $('#carga-niver').showModal(); };
+$('#fechar-niver').onclick = () => $('#carga-niver').close();
+$('#carga-niver').oncancel = (e) => { if ($('#fechar-niver').disabled) e.preventDefault(); };
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#fechar-niver').disabled) e.preventDefault(); });
+$('#arquivos-niver').onchange = async (e) => {
+  const arquivos = [...e.target.files]; if (!arquivos.length) return;
+  zerarNiver(); avisarNiver('<p class="lendo">Lendo…</p>'); e.target.disabled = true;
+  try {
+    const m = new Map(); let semData = 0; // files of different months repeat the clients without a date: count them once
+    for (const f of arquivos) { const r = lerAniversarios(await f.arrayBuffer(), f.name); r.pessoas.forEach((p) => m.set(p[0], p)); semData = Math.max(semData, r.semData); }
+    pessoas = [...m.values()]; const dias = pessoas.map((p) => p[3]).sort(), br = (d) => d.split('-').reverse().join('/');
+    avisarNiver(`<section class="cartao"><div class="rl"><span>Clientes com data de nascimento</span><b>${pessoas.length}</b></div><div class="rl"><span>Do primeiro ao último aniversário</span><b>${br(dias[0])} a ${br(dias.at(-1))}</b></div><div class="rl"><span>Sem data no cadastro, ficam de fora</span><b>${semData}</b></div></section>`);
+    $('#gravar-niver').hidden = false; $('#gravar-niver').focus();
+  } catch (err) { avisarNiver(`<p class="aviso erro">${esc(err.message)}</p>`); } finally { e.target.disabled = false; e.target.value = ''; }
+};
+$('#gravar-niver').onclick = async () => {
+  const b = $('#gravar-niver'), n = pessoas.length, travar = (v) => { b.disabled = $('#arquivos-niver').disabled = $('#fechar-niver').disabled = v; }; travar(true); b.textContent = 'Salvando…';
+  try { await api.importarAniversarios(pessoas); await iniciar(); $('#carga-niver').close(); dizer('ok pulso', `Aniversários salvos: ${n}.`); }
+  catch (err) {
+    avisarNiver(`<p class="aviso erro">${esc(err.message)}</p>`);
+    if (!api.logado()) { $('#carga-niver').close(); login('Os aniversários não foram salvos. ' + err.message); }
+  } finally { travar(false); b.textContent = 'Salvar'; }
 };
 // Shared cashier computer: Sair clears the screen at once and reloads, so no pending answer can draw client data again.
 $('#sair').onclick = async () => {
