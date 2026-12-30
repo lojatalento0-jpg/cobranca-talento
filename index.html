@@ -13,11 +13,11 @@
   <link rel="icon" href="cobranca.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="preconnect" href="https://mltpoyujzdvenlvzopia.supabase.co" crossorigin>
-  <link rel="modulepreload" href="api.js?v=24">
-  <link rel="modulepreload" href="logica.js?v=24">
-  <link rel="modulepreload" href="carga.js?v=24">
+  <link rel="modulepreload" href="api.js?v=25">
+  <link rel="modulepreload" href="logica.js?v=25">
+  <link rel="modulepreload" href="carga.js?v=25">
   <link rel="stylesheet" href="padrao.css?v=1">
-  <link rel="stylesheet" href="styles.css?v=24">
+  <link rel="stylesheet" href="styles.css?v=25">
 </head>
 <body>
   <header class="topo">
@@ -32,8 +32,11 @@
       <button type="button" class="btn" data-v="niver">Aniversários</button>
       <button type="button" class="btn" data-v="fechar">Fechar valor</button>
     </nav>
-    <button type="button" class="btn" id="atualizar" hidden aria-label="Recarregar a tela" title="Recarregar a tela"><span>↻</span></button>
-    <button type="button" class="btn" id="sair" hidden>Sair</button>
+    <details class="mais" id="mais" hidden><summary class="btn">Mais</summary><div>
+      <button type="button" class="btn" id="atualizar"><span aria-hidden="true">↻</span>Recarregar a tela</button>
+      <button type="button" class="btn" id="relatar">Relatar problema ou melhoria</button>
+      <button type="button" class="btn" id="sair">Sair</button>
+    </div></details>
   </header>
   <p id="demo" class="demo" hidden>Prévia: dados inventados. Nada é salvo de verdade.</p>
   <section id="dados" aria-label="Data dos dados" hidden><p id="dados-texto" role="status"></p><button type="button" class="btn" id="abrir-carga">Atualizar dados</button></section>
@@ -79,6 +82,6 @@
   </dialog>
   <noscript>Ative o JavaScript para usar a Cobrança.</noscript>
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=24"></script>
+  <script type="module" src="app.js?v=25"></script>
 </body>
 </html>

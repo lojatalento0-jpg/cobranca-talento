@@ -1,6 +1,6 @@
-import { api } from './api.js?v=24'; // same ?v= on every file: bump all together on publish
-import { FAIXAS, FORA, perfil, situacao, reacao, vencemHoje, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, soVenceHoje, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando, mesesIncompletos, MOTIVOS, centavos, comAcrescimo, ACRESCIMO, chaveDe, fecharValor, acharCodigo, TETO_VALOR } from './logica.js?v=24';
-import { lerArquivos, lerAniversarios, lerListaValor } from './carga.js?v=24';
+import { api } from './api.js?v=25'; // same ?v= on every file: bump all together on publish
+import { FAIXAS, FORA, perfil, situacao, reacao, vencemHoje, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, soVenceHoje, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando, mesesIncompletos, MOTIVOS, centavos, comAcrescimo, ACRESCIMO, chaveDe, fecharValor, acharCodigo, TETO_VALOR } from './logica.js?v=25';
+import { lerArquivos, lerAniversarios, lerListaValor } from './carga.js?v=25';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -39,17 +39,18 @@ function cartao({ c, s, p, r, e }, soHoje) { // soHoje: the amount is only what 
     <span class="etiquetas">${e.promessa === api.hoje ? '<span class="chip promessa">Prometeu pagar hoje</span>' : ''}${p ? chip(p.faixa, 'Costuma pagar: ') : '<span class="chip">Sem histórico</span>'}${soHoje ? antes >= 1 ? `<span class="chip">Também tem atrasado: ${brl(antes)}</span>` : '' : s.faixa ? chip(s.faixa, `Hoje ${s.atraso}d: `) : ''}<span>${r.ultimo ? `Último contato: ${data(r.ultimo.quando)} (${RESULTADOS[r.ultimo.resultado]})` : 'Nunca cobrado'}</span></span></button>`;
 }
 
+// Numbers of the list, on the right of the title. Empty ones are not drawn.
+const numeros = (...l) => `<dl class="numeros">${l.filter(Boolean).map(([n, r]) => `<div><dt>${r}</dt><dd>${n}</dd></div>`).join('')}</dl>`;
 function telaHoje() {
   const { lista, esperando } = (L.hoje ||= vencemHoje(D.clientes, D.titulos, D.contatos, api.hoje)), total = lista.reduce((v, x) => v + x.venceHoje, 0);
-  return `<h2 tabindex="-1">Cobrar hoje</h2><p class="meta">Só notinhas que vencem hoje, ${data(api.hoje)}. ${lista.length ? `<b>${lista.length} ${lista.length === 1 ? 'cliente' : 'clientes'}, ${brl(total)}.</b>` : ''}</p>
-    ${esperando ? `<p class="meta">Fora da lista: ${esperando} (já cobrado hoje ou com pagamento prometido para outro dia).</p>` : ''}
-    <button type="button" class="relatar" data-relatar>Relatar problema ou melhoria</button>
+  return `<div class="cabeca"><div><h2 tabindex="-1">Cobrar hoje</h2><p class="meta">Só notinhas que vencem hoje, ${data(api.hoje)}.${esperando ? ' Fora da lista: já cobrado hoje ou com pagamento prometido para outro dia.' : ''}</p></div>
+    ${numeros([lista.length, lista.length === 1 ? 'cliente' : 'clientes'], lista.length && [brl(total), 'vence hoje'], esperando && [esperando, 'fora da lista'])}</div>
     <div class="lista">${cartoes(lista.map((x) => resumo(x.cliente)), true) || '<p class="vazio">Nenhuma notinha para cobrar hoje. As vencidas estão em Atrasadas.</p>'}</div>`;
 }
 function telaAtrasadas() {
   const { lista, esperando } = (L.atrasadas ||= listaDoDia(D.clientes, D.titulos, D.contatos, api.hoje));
-  return `<h2 tabindex="-1">Atrasadas</h2><p class="meta"><b>${lista.length} na lista</b>, com atraso de até ${JANELA} dias, do mais atrasado ao menos. Valor de hoje, com juros e com os créditos descontados.</p>
-    <p class="meta">${esperando ? `Fora da lista por enquanto: ${esperando} (cobrança há menos de ${PAUSA} dias ou pagamento prometido). ` : ''}Dívidas mais antigas estão no Resumo.</p>
+  return `<div class="cabeca"><div><h2 tabindex="-1">Atrasadas</h2><p class="meta">Atraso de até ${JANELA} dias, do mais atrasado ao menos. Valor de hoje, com juros e com os créditos descontados.${esperando ? ` Fora da lista por enquanto: cobrança há menos de ${PAUSA} dias ou pagamento prometido.` : ''} Dívidas mais antigas estão no Resumo.</p></div>
+    ${numeros([lista.length, 'na lista'], esperando && [esperando, 'fora da lista'])}</div>
     <div class="lista">${cartoes(lista.map((x) => resumo(x.cliente))) || '<p class="vazio">Ninguém com atraso para cobrar agora.</p>'}</div>`;
 }
 function listaClientes() {
@@ -61,8 +62,8 @@ function listaClientes() {
 function telaClientes() {
   const filtros = [['', 'Todos'], ...Object.entries(FAIXAS).map(([k, v]) => [k, v.rotulo])];
   return `<h2 tabindex="-1">Clientes</h2><p class="meta">A cor mostra como o cliente está hoje; se está em dia, como costuma pagar.</p>
-    <label class="campo">Buscar cliente<input id="busca" type="search" placeholder="Nome ou código" value="${esc(busca)}"></label>
-    <div class="filtros" role="group" aria-label="Faixa">${filtros.map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${filtro === k}">${l}</button>`).join('')}</div>
+    <div class="cartao barra"><label class="campo">Buscar cliente<input id="busca" type="search" placeholder="Nome ou código" value="${esc(busca)}"></label>
+    <div class="filtros" role="group" aria-label="Faixa">${filtros.map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${filtro === k}">${k ? `<i class="ponto ${FAIXAS[k].cor}"></i>` : ''}${l}</button>`).join('')}</div></div>
     <div class="lista" id="lista">${listaClientes()}</div>`;
 }
 function saber({ c, s, p, r }, t, k) {
@@ -106,52 +107,51 @@ function abertos(t) {
   if (!l.length) return '';
   const n = l.filter((x) => x.valor > 0).length, total = Math.round(l.reduce((v, x) => v + x.valor, 0) * 100) / 100 + 0;
   const quando = (x) => { const d = dias(api.hoje, x.vencimento); return x.valor < 0 ? `Crédito de devolução de ${data(x.vencimento)}` : d > 0 ? `Venceu ${data(x.vencimento)}, há ${d} ${d === 1 ? 'dia' : 'dias'}` : d ? `Vence ${data(x.vencimento)}` : 'Vence hoje'; };
-  return `<div class="titulos"><div class="rl cab"><span>Em aberto, sem juros (${n} ${n === 1 ? 'título' : 'títulos'})</span><b>${brl(total)}</b></div>${l.map((x) => `<div class="rl"><span>${quando(x)}<small>Título ${esc(x.numero)}</small></span><b>${brl(x.valor)}</b></div>`).join('')}</div>`;
+  return `<section class="cartao titulos"><div class="rl cab"><span>Em aberto, sem juros (${n} ${n === 1 ? 'título' : 'títulos'})</span><b>${brl(total)}</b></div>${l.map((x) => `<div class="rl"><span>${quando(x)}<small>Título ${esc(x.numero)}</small></span><b>${brl(x.valor)}</b></div>`).join('')}</section>`;
 }
 function conta({ c, s, e }) {
   const volta = () => { const { t, k } = por(c.codigo); return listaDoDia([c], t, k, e.volta).lista.length; }; // a debt past the window never comes back to the list
   const saldo = Math.round((s.aberto + s.juros) * 100) / 100;
-  if (!s.desde) return `<section class="cartao conta"><p>${saldo < 0 ? `Tem ${brl(-saldo)} de crédito na loja.` : saldo > 0 ? `Nada vencido: o crédito cobriu. Ainda vai vencer ${brl(saldo)}.` : 'Nada em aberto.'}</p>${abertos(por(c.codigo).t)}</section>`;
+  if (!s.desde) return `<section class="cartao conta"><p>${saldo < 0 ? `Tem ${brl(-saldo)} de crédito na loja.` : saldo > 0 ? `Nada vencido: o crédito cobriu. Ainda vai vencer ${brl(saldo)}.` : 'Nada em aberto.'}</p></section>`;
   const titulo = s.atraso > 0 ? (c.sem_cobranca ? 'Vencido, com juros' : soVenceHoje(s, e, api.hoje) ? 'Total com o atrasado' : 'A cobrar hoje') : s.atraso ? `Vence em ${data(s.desde)}` : 'Vence hoje';
   const cobrado = (s.atraso > 0 || s.venceHoje >= 1) && s.cobrar >= 1 && !c.sem_cobranca && e.volta > api.hoje;
   return `<section class="cartao conta ${s.faixa ? FAIXAS[s.faixa].cor : ''}"><div class="rl total"><span>${titulo}</span><b>${brl(s.cobrar)}</b></div>
     ${s.atraso > 0 ? `<p class="meta">Em aberto desde ${data(s.desde)} ${chip(s.faixa, `${s.atraso}d: `)}</p>` : ''}
     ${s.atraso > 0 && s.venceHoje ? linha('Desse valor, vence hoje', s.venceHoje) : ''}${s.juros ? linha('Juros de 1% ao mês, já somados', s.juros) : ''}${s.credito ? linha('Crédito de devolução, já descontado', s.credito) : ''}${s.aVencer > 0 ? linha('Ainda vai vencer', s.aVencer) : s.aVencer < 0 ? linha('Devolução com data futura, ainda não descontada', -s.aVencer) : ''}
-    ${cobrado ? `<p class="meta">${e.promessa === e.volta ? `Prometeu pagar em ${data(e.promessa)}` : 'Já cobrado'}. ${volta() ? `Volta para Atrasadas ${e.promessa === e.volta ? 'nesse dia' : 'em ' + data(e.volta)}.` : 'Dívida antiga: não volta para Atrasadas, procure em Clientes.'}</p>` : ''}
-    ${abertos(por(c.codigo).t)}</section>`;
+    ${cobrado ? `<p class="meta">${e.promessa === e.volta ? `Prometeu pagar em ${data(e.promessa)}` : 'Já cobrado'}. ${volta() ? `Volta para Atrasadas ${e.promessa === e.volta ? 'nesse dia' : 'em ' + data(e.volta)}.` : 'Dívida antiga: não volta para Atrasadas, procure em Clientes.'}</p>` : ''}</section>`;
 }
 function telaFicha(cod) {
   const c = D.clientes.find((x) => x.codigo === cod), { t, k } = por(cod), x = resumo(c), botao = zap(x);
   const contatos = [...k].sort((a, b) => Date.parse(b.quando) - Date.parse(a.quando));
-  return `<button type="button" class="btn" id="voltar">← Voltar</button><h2 tabindex="-1">${esc(c.nome)}</h2>
-    <p class="meta">${esc(fone(c.telefone))} · código ${esc(c.codigo)}</p>
-    <div class="ficha"><div>${conta(x)}${botao}</div>
-    ${saber(x, t, k)}
+  return `<div class="cabeca cliente"><button type="button" class="btn" id="voltar">← Voltar</button><div><h2 tabindex="-1">${esc(c.nome)}</h2>
+    <p class="meta">${esc(fone(c.telefone))} · código ${esc(c.codigo)}</p></div></div>
+    <div class="ficha"><div>${conta(x)}${botao}
     <form class="cartao" id="form"><h3>Registrar cobrança</h3>
       <div class="dupla"><label class="campo">Canal<select name="canal"><option value="whatsapp">WhatsApp</option><option value="telefone">Telefone</option><option value="pessoalmente">Pessoalmente</option><option value="email">E-mail</option></select></label>
       <label class="campo">Resultado<select name="resultado">${Object.entries(RESULTADOS).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label></div>
       <label class="campo">Prometeu pagar em (só se prometeu)<input type="date" name="promessa_em" min="${api.hoje}" max="${+api.hoje.slice(0, 4) + 1}-12-31"></label>
       <label class="campo">Observação<textarea name="obs" rows="2" maxlength="1000"></textarea></label>
       <button type="submit" class="btn largo${botao.startsWith('<a') || c.sem_cobranca ? '' : ' principal'}">Salvar</button><div id="aviso" role="status"></div></form></div>
-    <h3>Histórico de cobranças</h3>${contatos.length ? `<div class="cartao rolar"><table><tr><th>Data</th><th>Canal</th><th>Resultado</th><th>Promessa</th></tr>${contatos.map((x) => `<tr><td>${data(x.quando)}</td><td>${esc(rotuloCanal(x.canal))}</td><td>${esc(RESULTADOS[x.resultado])}</td><td>${esc(data(x.promessa_em))}</td></tr>${x.obs ? `<tr><td colspan="4" class="meta">${esc(x.obs)}</td></tr>` : ''}`).join('')}</table></div>` : '<p class="meta">Nenhuma.</p>'}
-    <h3>Títulos</h3><div class="cartao rolar"><table><tr><th>Título</th><th>Vence</th><th>Valor</th><th>Pago em</th></tr>${[...t].sort((a, b) => b.vencimento.localeCompare(a.vencimento)).map((x) => `<tr><td>${esc(x.numero)}${x.valor < 0 ? ' (crédito)' : ''}</td><td>${data(x.vencimento)}</td><td>${brl(x.valor)}</td><td>${!x.pago_em && x.saiu_em ? `saiu do HighSoft até ${data(x.saiu_em)}` : data(x.pago_em)}</td></tr>`).join('')}</table></div>`;
+    <div>${saber(x, t, k)}${abertos(t)}</div></div>
+    <div class="ficha tabelas"><section><h3>Histórico de cobranças</h3>${contatos.length ? `<div class="cartao rolar"><table><tr><th>Data</th><th>Canal</th><th>Resultado</th><th>Promessa</th></tr>${contatos.map((x) => `<tr><td>${data(x.quando)}</td><td>${esc(rotuloCanal(x.canal))}</td><td>${esc(RESULTADOS[x.resultado])}</td><td>${esc(data(x.promessa_em))}</td></tr>${x.obs ? `<tr><td colspan="4" class="meta">${esc(x.obs)}</td></tr>` : ''}`).join('')}</table></div>` : '<p class="meta">Nenhuma.</p>'}</section>
+    <section><h3>Títulos</h3><div class="cartao rolar"><table><tr><th>Título</th><th>Vence</th><th>Valor</th><th>Pago em</th></tr>${[...t].sort((a, b) => b.vencimento.localeCompare(a.vencimento)).map((x) => `<tr><td>${esc(x.numero)}${x.valor < 0 ? ' (crédito)' : ''}</td><td>${data(x.vencimento)}</td><td>${brl(x.valor)}</td><td>${!x.pago_em && x.saiu_em ? `saiu do HighSoft até ${data(x.saiu_em)}` : data(x.pago_em)}</td></tr>`).join('')}</table></div></section></div>`;
 }
 
 // Birthdays: no amounts and no link to the client's page, which shows the debt.
 function telaNiver() {
   const faltam = mesesFaltando(D.aniversariantes, api.hoje).map(mes).join(' e ');
-  const titulo = `<h2 tabindex="-1">Aniversários</h2>${faltam ? `<p class="aviso atencao">Os aniversários de <b>${faltam}</b> ainda não foram carregados.</p>` : ''}<button type="button" class="btn" data-carregar>Carregar aniversários</button>`;
+  const titulo = `<div class="cabeca"><h2 tabindex="-1">Aniversários</h2><button type="button" class="btn" data-carregar>Carregar aniversários</button></div>${faltam ? `<p class="aviso atencao">Os aniversários de <b>${faltam}</b> ainda não foram carregados.</p>` : ''}`;
   if (!D.aniversariantes.length) return titulo;
   const g = (L.niver ||= aniversariantes(D.aniversariantes, D.clientes, D.parabens, D.tirados, D.falhas, api.hoje));
   const quando = (x) => x.atras ? `Foi ${quandoFoi(x)}, ${data(x.dia)}` : 'Hoje';
   const nomes = (rot, nota, l, volta) => l.length ? `<h3>${rot} (${l.length})</h3>${nota ? `<p class="meta">${nota}</p>` : ''}<div class="cartao">${l.map((x) => `<div class="rl"><span>${esc(x.nome)}<small>código ${esc(x.codigo)}</small></span>${volta ? `<button type="button" class="btn" data-acao="voltar" data-cod-niver="${esc(x.codigo)}" aria-label="Voltar para a lista: ${esc(x.nome)}">Voltar para a lista</button>` : `<span class="meta">${quando(x)}</span>`}</div>`).join('')}</div>` : '';
   const falhas = g.falhas.length ? `<h3>Não consegui enviar (${g.falhas.length})</h3><p class="meta">Número errado: corrija no HighSoft e carregue o relatório de novo, que a pessoa volta para a lista. Sem contato: ela volta no próximo aniversário.</p><div class="cartao">${g.falhas.map((x) => `<div class="rl"><span>${esc(x.nome)}<small>${MOTIVOS[x.motivo]} · ${esc(fone(x.telefone || x.ruim))} · código ${esc(x.codigo)}</small></span><button type="button" class="btn" data-acao="tentar" data-cod-niver="${esc(x.codigo)}" aria-label="Tentar de novo: ${esc(x.nome)}">Tentar de novo</button></div>`).join('')}</div>` : '';
-  return `${titulo}<p class="meta"><b>${g.enviar.length} para enviar.</b> Confira a mensagem, abra o WhatsApp e envie. Depois, toque em Marcar como enviada. Se não der certo, diga o motivo em Não consegui enviar.</p>
+  return `${titulo}<p class="meta"><b>${g.enviar.length} para enviar.</b> A mensagem abre pronta no WhatsApp: confira e envie. Para mudar antes, toque em Ver mensagem. Depois, toque em Marcar como enviada. Se não der certo, diga o motivo em Não consegui enviar.</p>
     ${g.fora ? `<p class="meta">Fora da lista: ${g.fora} (falecido, com o escritório ou pediu para não receber mensagem).</p>` : ''}
-    <div class="lista">${g.enviar.map((x) => { const msg = textos[x.codigo] ?? mensagemNiver(x); return `<section class="cartao niver" data-niver="${esc(x.codigo)}"><div class="linha"><h3>${esc(x.nome)}</h3><span class="chip${x.atras ? ' amarelo' : ' verde'}">${quando(x)}</span></div><p class="meta">${esc(fone(x.telefone))}</p>
+    <div class="lista">${g.enviar.map((x) => { const msg = textos[x.codigo] ?? mensagemNiver(x); return `<section class="cartao niver ${x.atras ? 'amarelo' : 'verde'}" data-niver="${esc(x.codigo)}"><div class="nome"><h3>${esc(x.nome)}</h3><p class="meta"><span class="chip ${x.atras ? 'amarelo' : 'verde'}">${quando(x)}</span> ${esc(fone(x.telefone))}</p></div>
       ${x.outro ? `<p class="aviso atencao">Confira o número: no relatório do HighSoft está ${esc(fone(x.outro))}.</p>` : x.conferir ? '<p class="aviso atencao">Confira o número: no cadastro faltava o DDD ou o 9.</p>' : ''}
-      <label class="campo">Mensagem<textarea rows="7" maxlength="1000">${esc(msg)}</textarea></label>
-      <div class="acoes"><a class="btn principal" href="${esc(linkZap(x.telefone, msg))}" target="_blank" rel="noopener noreferrer" aria-label="Abrir o WhatsApp de ${esc(x.nome)}">Abrir no WhatsApp</a><button type="button" class="btn" data-acao="enviada" data-cod-niver="${esc(x.codigo)}" aria-label="Marcar como enviada: ${esc(x.nome)}">Marcar como enviada</button></div>
+      <div class="acoes"><a class="btn" href="${esc(linkZap(x.telefone, msg))}" target="_blank" rel="noopener noreferrer" aria-label="Abrir o WhatsApp de ${esc(x.nome)}">Abrir no WhatsApp</a><button type="button" class="btn" data-acao="enviada" data-cod-niver="${esc(x.codigo)}" aria-label="Marcar como enviada: ${esc(x.nome)}">Marcar como enviada</button></div>
+      <details${x.codigo in textos ? ' open' : ''}><summary>Ver mensagem</summary><label class="campo">Mensagem<textarea rows="7" maxlength="1000">${esc(msg)}</textarea></label></details>
       <details><summary>Não consegui enviar</summary><div class="acoes">${Object.entries(MOTIVOS).map(([m, r]) => `<button type="button" class="btn" data-acao="falha" data-motivo="${m}" data-cod-niver="${esc(x.codigo)}" aria-label="${r}: ${esc(x.nome)}">${r}</button>`).join('')}<button type="button" class="btn" data-acao="tirar" data-cod-niver="${esc(x.codigo)}" aria-label="Não enviar mais para esta pessoa: ${esc(x.nome)}">Não enviar mais para esta pessoa</button></div></details></section>`; }).join('') || '<p class="vazio">Nenhuma mensagem para enviar agora.</p>'}</div>
     ${falhas}${nomes('Sem WhatsApp', 'Fazem aniversário, mas não têm número de WhatsApp no cadastro.', g.semWhats)}${nomes('Já enviadas', '', g.enviadas)}${nomes('Tirados da lista', 'Não aparecem mais para enviar, nem nos próximos anos.', g.tirados, true)}`;
 }
@@ -180,8 +180,8 @@ const contaAcrescimo = () => { const c = centavos(base); return c === null ? (ba
 function telaFechar() {
   const n = D.produtos.length;
   return `<h2 tabindex="-1">Fechar valor</h2>
-    ${n ? `<form id="form-deposito" class="cartao deposito"><h3>Tem no depósito 002?</h3><div class="consulta"><label class="campo">Código do produto<input id="codigo-dep" autocomplete="off" maxlength="20" placeholder="5238" value="${esc(codigoDep)}"></label><button type="submit" class="btn">Consultar</button></div><div id="resposta-dep" role="status">${respostaDeposito()}</div><p class="meta">Pela lista "${esc(D.lista)}". Não é o estoque de agora.</p></form>` : ''}
-    <section class="cartao calc"><h3>Calculadora de ${ACRESCIMO}%</h3><div class="dupla"><label class="campo">Valor<input id="base" inputmode="decimal" autocomplete="off" maxlength="14" placeholder="17,50" value="${esc(base)}"></label><p class="campo">Com ${ACRESCIMO}% a mais<output id="com-acrescimo" for="base">${contaAcrescimo()}</output></p><p class="campo">Diferença<output id="diferenca" for="base">${diferenca()}</output></p></div></section>
+    <div class="lado">${n ? `<form id="form-deposito" class="cartao deposito"><h3>Tem no depósito 002?</h3><div class="consulta"><label class="campo">Código do produto<input id="codigo-dep" autocomplete="off" maxlength="20" placeholder="5238" value="${esc(codigoDep)}"></label><button type="submit" class="btn">Consultar</button></div><div id="resposta-dep" role="status">${respostaDeposito()}</div><p class="meta">Pela lista "${esc(D.lista)}". Não é o estoque de agora.</p></form>` : ''}
+    <section class="cartao calc"><h3>Calculadora de ${ACRESCIMO}%</h3><div class="dupla"><label class="campo">Valor<input id="base" inputmode="decimal" autocomplete="off" maxlength="14" placeholder="17,50" value="${esc(base)}"></label><p class="campo">Com ${ACRESCIMO}% a mais<output id="com-acrescimo" for="base">${contaAcrescimo()}</output></p><p class="campo">Diferença<output id="diferenca" for="base">${diferenca()}</output></p></div></section></div>
     <h3>Buscar produtos</h3>${n ? `<p class="meta">A diferença já vem da calculadora, mas você pode digitar outro valor.</p>
     <form id="form-valor" class="cartao"><label class="campo">Valor<input id="valor" inputmode="decimal" autocomplete="off" maxlength="14" placeholder="33,40" value="${esc(valor)}"></label><button type="submit" class="btn principal largo">Buscar produtos</button></form>
     <div id="combinacoes" role="status">${respostaFechar()}</div>` : '<p class="vazio">A lista de produtos ainda não foi carregada.</p>'}
@@ -225,7 +225,7 @@ let saindo = false;
 function login(motivo = '') { // motivo: why the person has to sign in again (expired session)
   if (saindo) return;
   D = VAZIO(); textos = {}; indexar(); // shared computer: nothing of the ended session stays behind the sign-in form
-  $('#nav').hidden = $('#dados').hidden = $('#atualizar').hidden = $('#sair').hidden = true; $('#quem').textContent = 'Contas a receber';
+  $('#nav').hidden = $('#dados').hidden = $('#mais').hidden = true; $('#quem').textContent = 'Contas a receber';
   $('#main').innerHTML = `<form class="cartao entrada" id="login"><img src="logo.png" alt="Talento Construção, Móveis e Decoração"><h2>Entre na Cobrança</h2><div id="msg" role="alert">${motivo ? `<p class="aviso atencao">${esc(motivo)}</p>` : ''}</div><label class="campo">E-mail<input name="email" type="email" autocomplete="username" required></label><label class="campo">Senha<input name="senha" type="password" autocomplete="current-password" required></label><button type="submit" class="btn principal largo">Entrar</button></form>`;
   $('#login').onsubmit = async (e) => {
     e.preventDefault(); const f = new FormData(e.target), b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Entrando…';
@@ -253,7 +253,6 @@ function desenhar() {
 $('#main').onclick = (e) => {
   const c = e.target.closest('[data-cod]');
   if (c) { rolagem = scrollY; daLista = true; location.hash = 'c=' + encodeURIComponent(c.dataset.cod); return; } // hash: phone Back returns to the list
-  if (e.target.closest('[data-relatar]')) { $('#relato-aviso').innerHTML = ''; $('#relato').showModal(); return; }
   if (e.target.closest('[data-outras]')) { outrasCombinacoes(); return; }
   if (e.target.closest('[data-lista]')) { zerarLista(); $('#carga-lista').showModal(); return; }
   if (e.target.closest('[data-carregar]')) { abrirNiver(); return; }
@@ -311,7 +310,7 @@ async function iniciar() {
   if (salvando) return;
   const r = $('#atualizar');
   $('#demo').hidden = api.ao_vivo || location.search.includes('gravar'); // ?gravar hides the preview banner for screen recording
-  $('#quem').textContent = api.email() || 'Contas a receber'; $('#sair').hidden = !api.ao_vivo; r.hidden = false; r.disabled = true;
+  $('#quem').textContent = api.email() || 'Contas a receber'; $('#sair').hidden = !api.ao_vivo; $('#mais').hidden = false; r.disabled = true;
   carregando = true; $('#main').innerHTML = `<p class="meta" role="status">Carregando…</p>${'<div class="sk"></div>'.repeat(4)}`;
   try {
     const novos = await api.carregar(); carregando = false; if (saindo) return;
@@ -324,6 +323,9 @@ async function iniciar() {
 }
 document.querySelectorAll('#nav button').forEach((b) => { b.onclick = () => { aba = b.dataset.v; if (ficha) history.replaceState(null, '', location.pathname + location.search); ficha = null; desenhar(); scrollTo(0, 0); }; });
 $('#atualizar').onclick = iniciar;
+$('#relatar').onclick = () => { $('#relato-aviso').innerHTML = ''; $('#relato').showModal(); };
+addEventListener('click', (e) => { if (!e.target.closest('#mais > summary')) $('#mais').open = false; }); // a tap anywhere, or on an option, closes the menu
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#mais').open) { $('#mais').open = false; $('#mais summary').focus(); } });
 const virou = () => { if (new Date().toLocaleDateString('en-CA') !== api.hoje) location.reload(); }; // page left open overnight: new day, new list
 addEventListener('focus', virou); setInterval(virou, 60000);
 
@@ -417,7 +419,7 @@ $('#form-relato').onsubmit = async (e) => {
   f.description = f.description.trim();
   if (f.description.length < 10) { avisar('Escreva um pouco mais, para dar para entender.'); e.target.description.focus(); return; }
   b.disabled = true; b.textContent = 'Enviando…'; $('#relato-aviso').innerHTML = '';
-  try { await api.relatar({ ...f, tela: 'Cobrar hoje' }); e.target.reset(); $('#relato').close(); dizer('ok pulso', api.ao_vivo ? 'Relato enviado.' : 'Prévia: nada foi enviado.'); }
+  try { await api.relatar({ ...f, tela: ficha ? 'Cliente' : $(`#nav [data-v=${aba}]`).textContent }); e.target.reset(); $('#relato').close(); dizer('ok pulso', api.ao_vivo ? 'Relato enviado.' : 'Prévia: nada foi enviado.'); }
   catch (err) { // the text stays in the form
     avisar('Não foi enviado. Confira a internet e toque em Enviar de novo.');
     if (!api.logado()) { $('#relato').close(); login('O relato não foi enviado. ' + err.message); }
@@ -425,7 +427,7 @@ $('#form-relato').onsubmit = async (e) => {
 };
 // Shared cashier computer: Sair clears the screen at once and reloads, so no pending answer can draw client data again.
 $('#sair').onclick = async () => {
-  saindo = true; $('#nav').hidden = $('#dados').hidden = $('#sair').hidden = $('#atualizar').hidden = true; $('#main').innerHTML = '<p class="meta" role="status">Saindo…</p>';
+  saindo = true; $('#nav').hidden = $('#dados').hidden = $('#mais').hidden = true; $('#main').innerHTML = '<p class="meta" role="status">Saindo…</p>';
   await api.sair(); history.replaceState(null, '', location.pathname + location.search); location.reload();
 };
 api.logado() ? iniciar() : login();
