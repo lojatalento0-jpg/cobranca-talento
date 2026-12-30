@@ -1,6 +1,6 @@
-import { api } from './api.js?v=15'; // same ?v= on every file: bump all together on publish
-import { FAIXAS, FORA, perfil, situacao, reacao, vencemHoje, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando, MOTIVOS } from './logica.js?v=15';
-import { lerArquivos, lerAniversarios } from './carga.js?v=15';
+import { api } from './api.js?v=16'; // same ?v= on every file: bump all together on publish
+import { FAIXAS, FORA, perfil, situacao, reacao, vencemHoje, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando, MOTIVOS, centavos, comAcrescimo, ACRESCIMO, chaveDe, fecharValor, TETO_VALOR } from './logica.js?v=16';
+import { lerArquivos, lerAniversarios } from './carga.js?v=16';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -14,7 +14,7 @@ const semAcento = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const emGeral = (n) => n ? `${Math.abs(n)} ${Math.abs(n) === 1 ? 'dia' : 'dias'} ${n < 0 ? 'antes' : 'depois'}` : 'no dia';
 const RESULTADOS = { sem_resposta: 'Sem resposta', respondeu: 'Respondeu', prometeu: 'Prometeu pagar', pagou: 'Pagou', recusou: 'Recusou' };
 const linha = (rot, v, cor = '') => `<div class="rl"><span>${cor ? `<i class="ponto ${cor}"></i>` : ''}${rot}</span><b>${brl(v)}</b></div>`;
-const VAZIO = () => ({ clientes: [], titulos: [], contatos: [], aniversariantes: [], parabens: [], tirados: [], falhas: [], config: {} });
+const VAZIO = () => ({ clientes: [], titulos: [], contatos: [], aniversariantes: [], parabens: [], tirados: [], falhas: [], produtos: [], config: {} });
 let D = VAZIO(), aba = 'hoje', filtro = '', busca = '', ficha = null;
 let T = new Map(), K = new Map(), R = {}; // titles/contacts by client; per-client summary cache
 const MAX = 150; // cards drawn at once; the rest is reached by search
@@ -153,6 +153,39 @@ function telaNiver() {
       <details><summary>Não consegui enviar</summary><div class="acoes">${Object.entries(MOTIVOS).map(([m, r]) => `<button type="button" class="btn" data-acao="falha" data-motivo="${m}" data-cod-niver="${esc(x.codigo)}" aria-label="${r}: ${esc(x.nome)}">${r}</button>`).join('')}<button type="button" class="btn" data-acao="tirar" data-cod-niver="${esc(x.codigo)}" aria-label="Não enviar mais para esta pessoa: ${esc(x.nome)}">Não enviar mais para esta pessoa</button></div></details></section>`; }).join('') || '<p class="vazio">Nenhuma mensagem para enviar agora.</p>'}</div>
     ${falhas}${nomes('Sem WhatsApp', 'Fazem aniversário, mas não têm número de WhatsApp no cadastro.', g.semWhats)}${nomes('Já enviadas', '', g.enviadas)}${nomes('Tirados da lista', 'Não aparecem mais para enviar, nem nos próximos anos.', g.tirados, true)}`;
 }
+// Fechar valor: the person types an amount and gets products of the list that add up to it.
+let base = '', valor = '', combinacao = null, vistas = new Set(); // typed amount and last answer, kept when switching tabs
+const reais = (c) => brl(c / 100);
+const combinar = (itens, titulo, total) => `<section class="cartao combina"><div class="linha"><h3>${titulo}</h3><span class="valor">${reais(total)}</span></div>${itens.map((x) => `<div class="rl"><span><strong>${x.usar} ×</strong> ${esc(x.descricao)}<small>código ${esc(x.codigo)} · ${reais(x.preco)} cada · ${x.quantidade} na lista</small></span><b>${reais(x.preco * x.usar)}</b></div>`).join('')}</section>`;
+function respostaFechar() {
+  const r = combinacao; if (!r) return '';
+  if (r.erro) return `<p class="aviso erro">${r.erro}</p>`;
+  if (r.exatas.length) return `<p class="aviso ok"><b>${r.exatas.length === 1 ? 'Achei 1 combinação' : `Achei ${r.exatas.length} combinações`} de ${reais(r.alvo)}.</b></p>${r.exatas.map((c, i) => combinar(c, `Opção ${i + 1}`, r.alvo)).join('')}${r.fim ? '<p class="aviso info">Não achei outras combinações além das que já apareceram.</p>' : '<button type="button" class="btn largo" data-outras>Buscar outras combinações</button>'}`;
+  const nada = r.completo ? `Nenhuma combinação da lista dá exatamente ${reais(r.alvo)}.` : `Não achei ${reais(r.alvo)} no tempo da busca. Tente buscar de novo.`;
+  if (!r.perto) return `<p class="aviso atencao">${nada}</p>`;
+  const d = r.perto.total - r.alvo;
+  return `<p class="aviso atencao"><b>${nada}</b> A mais próxima que achei ${d > 0 ? 'passa' : 'fica'} ${reais(Math.abs(d))}${d > 0 ? '' : ' abaixo'}.</p>${combinar(r.perto.itens, 'Mais próxima', r.perto.total)}`;
+}
+const contaAcrescimo = () => { const c = centavos(base); return c === null ? (base.trim() ? 'Confira o valor' : '—') : reais(comAcrescimo(c)); };
+function telaFechar() {
+  const n = D.produtos.length;
+  return `<h2 tabindex="-1">Fechar valor</h2>
+    <section class="cartao calc"><h3>Calculadora de ${ACRESCIMO}%</h3><div class="dupla"><label class="campo">Valor<input id="base" inputmode="decimal" autocomplete="off" maxlength="14" placeholder="17,50" value="${esc(base)}"></label><p class="campo">Com ${ACRESCIMO}% a mais<output id="com-acrescimo" for="base">${contaAcrescimo()}</output></p></div></section>
+    <h3>Buscar produtos</h3>${n ? `<p class="meta">O valor com ${ACRESCIMO}% já vem da calculadora, mas você pode digitar outro. ${n === 1 ? '1 produto' : `${n} produtos`} na lista.</p>
+    <form id="form-valor" class="cartao"><label class="campo">Valor<input id="valor" inputmode="decimal" autocomplete="off" maxlength="14" placeholder="33,40" value="${esc(valor)}"></label><button type="submit" class="btn principal largo">Buscar produtos</button></form>
+    <div id="combinacoes" role="status">${respostaFechar()}</div>` : '<p class="vazio">A lista de produtos ainda não foi carregada.</p>'}`;
+}
+function buscarValor() {
+  valor = $('#valor').value; const alvo = centavos(valor);
+  combinacao = !alvo ? { erro: 'Digite um valor em reais, por exemplo 33,40.' } : alvo > TETO_VALOR ? { erro: `O maior valor que dá para buscar é ${reais(TETO_VALOR)}.` } : { alvo, ...fecharValor(D.produtos, alvo) };
+  vistas = new Set((combinacao.exatas || []).map(chaveDe));
+  $('#combinacoes').innerHTML = respostaFechar(); if (combinacao.erro) $('#valor').focus();
+}
+function outrasCombinacoes() { // same amount as the answer on screen, only combinations not shown yet
+  const { exatas } = fecharValor(D.produtos, combinacao.alvo, { evitar: vistas });
+  if (exatas.length) { combinacao = { ...combinacao, exatas }; exatas.forEach((c) => vistas.add(chaveDe(c))); } else combinacao = { ...combinacao, fim: true };
+  $('#combinacoes').innerHTML = respostaFechar(); if (exatas.length) $('#combinacoes').scrollIntoView({ block: 'start' });
+}
 const falhaDe = (x, motivo) => ({ codigo: x.codigo, ano: x.ano, motivo, telefone: x.telefone || x.ruim });
 const ACOES = { // server call, local copy, and what is said when it works or fails
   enviada: [(x) => api.marcarParabens({ codigo: x.codigo, ano: x.ano }), (x) => D.parabens.push({ codigo: x.codigo, ano: x.ano }), 'marcada como enviada.', 'não ficou marcada como enviada.'],
@@ -190,10 +223,12 @@ function login(motivo = '') { // motivo: why the person has to sign in again (ex
 let rolagem = 0, daLista = false; // list scroll position, restored when coming back from a client; false = opened by address, there is nothing to go back to
 function desenhar() {
   if (saindo || carregando || !D.config.dados_de) return; // nothing loaded: an empty list would read as "nobody to charge"
-  $('#main').innerHTML = ficha ? telaFicha(ficha) : aba === 'hoje' ? telaHoje() : aba === 'atrasadas' ? telaAtrasadas() : aba === 'resumo' ? telaResumo() : aba === 'niver' ? telaNiver() : telaClientes();
+  $('#main').innerHTML = ficha ? telaFicha(ficha) : aba === 'hoje' ? telaHoje() : aba === 'atrasadas' ? telaAtrasadas() : aba === 'resumo' ? telaResumo() : aba === 'niver' ? telaNiver() : aba === 'fechar' ? telaFechar() : telaClientes();
   document.querySelectorAll('#nav button').forEach((b) => b.setAttribute('aria-current', b.dataset.v === aba && !ficha ? 'page' : 'false'));
-  $('#dados').hidden = aba === 'niver' && !ficha; // that notice is about charging
+  $('#dados').hidden = ['niver', 'fechar'].includes(aba) && !ficha; // that notice is about charging
   $('#abrir-carga').classList.toggle('principal', velhos() > 0 && !ficha); // one red button per screen: on a client it is the WhatsApp one
+  if ($('#form-valor')) $('#base').onkeydown = (e) => { if (e.key === 'Enter') { buscarValor(); $('#combinacoes').scrollIntoView({ block: 'nearest' }); } };
+  if ($('#form-valor')) $('#form-valor').onsubmit = (e) => { e.preventDefault(); buscarValor(); };
   if ($('#busca')) { let t; $('#busca').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { busca = e.target.value; $('#lista').innerHTML = listaClientes(); }, 150); }; }
   if (ficha) {
     $('#voltar').onclick = () => daLista ? history.back() : location.replace('#');
@@ -206,6 +241,7 @@ $('#main').onclick = (e) => {
   const c = e.target.closest('[data-cod]');
   if (c) { rolagem = scrollY; daLista = true; location.hash = 'c=' + encodeURIComponent(c.dataset.cod); return; } // hash: phone Back returns to the list
   if (e.target.closest('[data-relatar]')) { $('#relato-aviso').innerHTML = ''; $('#relato').showModal(); return; }
+  if (e.target.closest('[data-outras]')) { outrasCombinacoes(); return; }
   if (e.target.closest('[data-carregar]')) { abrirNiver(); return; }
   const m = e.target.closest('[data-acao]');
   if (m) { acaoNiver(m); return; }
@@ -213,6 +249,12 @@ $('#main').onclick = (e) => {
   if (f) { filtro = f.dataset.f; document.querySelectorAll('[data-f]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.f === filtro)); $('#lista').innerHTML = listaClientes(); }
 };
 $('#main').addEventListener('input', (e) => { // the link always carries what is written on screen
+  if (e.target.id === 'base') { // the result goes to the search below; the old answer leaves, it was for another amount
+    base = e.target.value; $('#com-acrescimo').textContent = contaAcrescimo();
+    const c = centavos(base); valor = c ? (comAcrescimo(c) / 100).toFixed(2).replace('.', ',') : ''; combinacao = null;
+    if ($('#valor')) { $('#valor').value = valor; $('#combinacoes').innerHTML = ''; }
+    return;
+  }
   const n = e.target.closest('[data-niver]'); if (!n) return;
   const cod = n.dataset.niver; textos[cod] = e.target.value; n.querySelector('a').href = linkZap(L.niver.enviar.find((x) => x.codigo === cod).telefone, e.target.value);
 });
@@ -256,7 +298,7 @@ async function iniciar() {
   carregando = true; $('#main').innerHTML = `<p class="meta" role="status">Carregando…</p>${'<div class="sk"></div>'.repeat(4)}`;
   try {
     const novos = await api.carregar(); carregando = false; if (saindo) return;
-    D = novos; indexar(); ficha = daHash(); $('#nav').hidden = false; idade(); desenhar();
+    D = novos; combinacao = null; indexar(); ficha = daHash(); $('#nav').hidden = false; idade(); desenhar();
   } catch (err) {
     carregando = false; if (saindo) return;
     $('#main').innerHTML = `<div class="aviso erro" role="alert"><p>${esc(err.message)}</p><button type="button" class="btn" id="tentar">Tentar de novo</button></div>`; $('#tentar').onclick = iniciar;

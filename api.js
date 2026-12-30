@@ -112,6 +112,10 @@ const DEMO = {
     ['2007', 'GILDA EXEMPLO (FALECIDA)', '(48) 90000-0017', 0], ['2008', 'HEITOR EXEMPLO', '(48) 90000-0018', 1],
   ].map(([codigo, nome, telefone, n]) => ({ codigo, nome, telefone, aniversario: somar(n).slice(5) })),
   tirados: [],
+  produtos: [ // "Fechar valor"
+    ['501', 'Joelho 90 soldável 25 mm', 40, 1.9], ['502', 'Fita veda rosca 18 mm x 10 m', 25, 4.6], ['503', 'Registro de esfera 25 mm', 8, 14.5], ['504', 'Torneira de jardim 1/2', 6, 18.9],
+    ['505', 'Bucha com parafuso 8 mm, cartela', 30, 5.2], ['506', 'Lixa para parede grão 120', 60, 2.35], ['507', 'Rolo de pintura 23 cm', 10, 16.7], ['508', 'Tomada dupla 10 A', 15, 12.8],
+  ].map(([codigo, descricao, quantidade, preco]) => ({ codigo, descricao, quantidade, preco })),
   falhas: [],
   parabens: [{ codigo: '2006', ano: +hoje.slice(0, 4) }],
 };
@@ -152,7 +156,7 @@ export const api = {
     if (!config.length) throw new Error('Este login não tem acesso à Cobrança. Saia e entre com outro login.'); // the database hides every row from other logins: never show that as "nobody to charge"
     // numeric columns may arrive as text; sums must never concatenate
     titulos.forEach((t) => { t.valor = Number(t.valor) || 0; if (t.valor_pago != null) t.valor_pago = Number(t.valor_pago) || 0; });
-    return { clientes, titulos, contatos, aniversariantes, parabens, tirados, falhas, config: Object.fromEntries(config.map((x) => [x.chave, x.valor])) };
+    return { clientes, titulos, contatos, aniversariantes, parabens, tirados, falhas, produtos: [] /* the list of "Fechar valor" is not in the database yet */, config: Object.fromEntries(config.map((x) => [x.chave, x.valor])) };
   },
   // One load of the HighSoft reports, all or nothing in the database. confirma = save even if it takes too many titles off the list.
   async importar(c, confirma) {

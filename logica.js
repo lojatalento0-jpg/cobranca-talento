@@ -254,3 +254,53 @@ export function resumoGeral(clientes, titulos, contatos, hoje) {
     maiores: devem.sort((a, b) => b.s.cobrar - a.s.cobrar).slice(0, 10).map((x) => x.c),
   };
 }
+
+// ---- Fechar valor: products whose prices add up to a given amount. Everything in cents, never in decimals. ----
+export const TETO_VALOR = 1000000; // R$ 10.000,00: the search memory grows with the amount
+export function centavos(texto) { // "R$ 1.234,56", "33,40", "33.40" or "33"; null when it is not an amount
+  let s = String(texto ?? '').replace(/R\$|\s/g, '');
+  if (s.includes(',') || /^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replaceAll('.', '').replace(',', '.');
+  return /^\d+(\.\d{1,2})?$/.test(s) ? Math.round(Number(s) * 100) : null;
+}
+export const ACRESCIMO = 30; // % (user, 2026-12-30)
+export const comAcrescimo = (c) => Math.round(c * (100 + ACRESCIMO) / 100); // cents in, cents out
+// Fills every amount reachable with the products in this order, never above the quantity of each one, and stops on the target.
+function alcancar(itens, alvo, teto, fim) {
+  const de = new Int32Array(teto + 1).fill(-1), usados = new Int32Array(teto + 1); de[0] = -2; // de: last product used to reach the amount; usados: how many of it
+  let completo = true;
+  for (let i = 0; i < itens.length && de[alvo] === -1; i++) {
+    if (Date.now() > fim) { completo = false; break; }
+    const { preco, quantidade } = itens[i];
+    for (let s = preco; s <= teto; s++) {
+      if (de[s] !== -1 || de[s - preco] === -1) continue;
+      const u = de[s - preco] === i ? usados[s - preco] : 0;
+      if (u < quantidade) { de[s] = i; usados[s] = u + 1; }
+    }
+  }
+  const montar = (s) => { const r = []; for (; s > 0; s -= itens[de[s]].preco * usados[s]) r.push({ ...itens[de[s]], usar: usados[s] }); return r; };
+  return { de, montar, completo };
+}
+export const chaveDe = (c) => c.map((x) => `${x.codigo}:${x.preco}:${x.usar}`).sort().join('|');
+// evitar: keys of combinations already shown. Returns { exatas: [combination], perto: { total, itens } | null, completo }. A combination is [{ codigo, descricao, preco, quantidade, usar }], preco in cents.
+export function fecharValor(produtos, alvo, { limite = 5, ms = 3000, sorteio = Math.random, evitar = new Set() } = {}) {
+  const teto = alvo + Math.min(alvo, 1000); // up to R$ 10,00 above, for the closest one
+  const itens = produtos.map((p) => ({ ...p, preco: Math.round(Number(p.preco) * 100), quantidade: Math.floor(Number(p.quantidade)) })).filter((p) => p.preco > 0 && p.preco <= teto && p.quantidade > 0); // whole units only
+  const embaralhar = () => { for (let i = itens.length - 1; i > 0; i--) { const j = Math.floor(sorteio() * (i + 1)); [itens[i], itens[j]] = [itens[j], itens[i]]; } };
+  const fim = Date.now() + ms, achadas = new Map(); let extra = fim;
+  for (let n = 0; n < 60 && Date.now() < extra; n++) { // each order of the products gives another combination
+    embaralhar();
+    const r = alcancar(itens, alvo, teto, extra);
+    if (r.de[alvo] === -1) {
+      if (n) break; // out of time on a later round: keep what was found
+      let d = 1; while (d <= alvo && !(d < alvo && r.de[alvo - d] !== -1) && !(alvo + d <= teto && r.de[alvo + d] !== -1)) d++;
+      if (d > alvo) return { exatas: [], perto: null, completo: r.completo };
+      const total = d < alvo && r.de[alvo - d] !== -1 ? alvo - d : alvo + d;
+      return { exatas: [], perto: { total, itens: r.montar(total) }, completo: r.completo };
+    }
+    if (!n) extra = Math.min(fim, Date.now() + 700);
+    const c = r.montar(alvo).sort((a, b) => b.preco * b.usar - a.preco * a.usar);
+    if (!evitar.has(chaveDe(c))) achadas.set(chaveDe(c), c);
+  }
+  const unidades = (c) => c.reduce((t, x) => t + x.usar, 0);
+  return { exatas: [...achadas.values()].sort((a, b) => a.length - b.length || unidades(a) - unidades(b)).slice(0, limite), perto: null, completo: true };
+}
