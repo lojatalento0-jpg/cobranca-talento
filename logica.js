@@ -287,6 +287,8 @@ export function fecharValor(produtos, alvo, { limite = 5, ms = 3000, sorteio = M
   const itens = produtos.map((p) => ({ ...p, preco: Math.round(Number(p.preco) * 100), quantidade: Math.floor(Number(p.quantidade)) })).filter((p) => p.preco > 0 && p.preco <= teto && p.quantidade > 0); // whole units only
   const embaralhar = () => { for (let i = itens.length - 1; i > 0; i--) { const j = Math.floor(sorteio() * (i + 1)); [itens[i], itens[j]] = [itens[j], itens[i]]; } };
   const fim = Date.now() + ms, achadas = new Map(); let extra = fim;
+  const guardar = (c) => { if (!evitar.has(chaveDe(c))) achadas.set(chaveDe(c), c); };
+  itens.forEach((x) => { const usar = alvo / x.preco; if (Number.isInteger(usar) && usar <= x.quantidade) guardar([{ ...x, usar }]); }); // one product alone is the best answer: the rounds below could miss it
   for (let n = 0; n < 60 && Date.now() < extra; n++) { // each order of the products gives another combination
     embaralhar();
     const r = alcancar(itens, alvo, teto, extra);
@@ -299,8 +301,8 @@ export function fecharValor(produtos, alvo, { limite = 5, ms = 3000, sorteio = M
     }
     if (!n) extra = Math.min(fim, Date.now() + 700);
     const c = r.montar(alvo).sort((a, b) => b.preco * b.usar - a.preco * a.usar);
-    if (!evitar.has(chaveDe(c))) achadas.set(chaveDe(c), c);
+    guardar(c);
   }
   const unidades = (c) => c.reduce((t, x) => t + x.usar, 0);
-  return { exatas: [...achadas.values()].sort((a, b) => a.length - b.length || unidades(a) - unidades(b)).slice(0, limite), perto: null, completo: true };
+  return { exatas: [...achadas.values()].sort((a, b) => unidades(a) - unidades(b) || a.length - b.length).slice(0, limite), perto: null, completo: true };
 }
