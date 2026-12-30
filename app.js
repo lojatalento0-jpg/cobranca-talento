@@ -1,6 +1,6 @@
-import { api } from './api.js?v=16'; // same ?v= on every file: bump all together on publish
-import { FAIXAS, FORA, perfil, situacao, reacao, vencemHoje, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando, MOTIVOS, centavos, comAcrescimo, ACRESCIMO, chaveDe, fecharValor, TETO_VALOR } from './logica.js?v=16';
-import { lerArquivos, lerAniversarios } from './carga.js?v=16';
+import { api } from './api.js?v=17'; // same ?v= on every file: bump all together on publish
+import { FAIXAS, FORA, perfil, situacao, reacao, vencemHoje, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando, MOTIVOS, centavos, comAcrescimo, ACRESCIMO, chaveDe, fecharValor, TETO_VALOR } from './logica.js?v=17';
+import { lerArquivos, lerAniversarios } from './carga.js?v=17';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -166,11 +166,12 @@ function respostaFechar() {
   const d = r.perto.total - r.alvo;
   return `<p class="aviso atencao"><b>${nada}</b> A mais próxima que achei ${d > 0 ? 'passa' : 'fica'} ${reais(Math.abs(d))}${d > 0 ? '' : ' abaixo'}.</p>${combinar(r.perto.itens, 'Mais próxima', r.perto.total)}`;
 }
+const diferenca = () => { const c = centavos(base); return c === null ? '—' : reais(comAcrescimo(c) - c); };
 const contaAcrescimo = () => { const c = centavos(base); return c === null ? (base.trim() ? 'Confira o valor' : '—') : reais(comAcrescimo(c)); };
 function telaFechar() {
   const n = D.produtos.length;
   return `<h2 tabindex="-1">Fechar valor</h2>
-    <section class="cartao calc"><h3>Calculadora de ${ACRESCIMO}%</h3><div class="dupla"><label class="campo">Valor<input id="base" inputmode="decimal" autocomplete="off" maxlength="14" placeholder="17,50" value="${esc(base)}"></label><p class="campo">Com ${ACRESCIMO}% a mais<output id="com-acrescimo" for="base">${contaAcrescimo()}</output></p></div></section>
+    <section class="cartao calc"><h3>Calculadora de ${ACRESCIMO}%</h3><div class="dupla"><label class="campo">Valor<input id="base" inputmode="decimal" autocomplete="off" maxlength="14" placeholder="17,50" value="${esc(base)}"></label><p class="campo">Com ${ACRESCIMO}% a mais<output id="com-acrescimo" for="base">${contaAcrescimo()}</output></p><p class="campo">Diferença<output id="diferenca" for="base">${diferenca()}</output></p></div></section>
     <h3>Buscar produtos</h3>${n ? `<p class="meta">O valor com ${ACRESCIMO}% já vem da calculadora, mas você pode digitar outro. ${n === 1 ? '1 produto' : `${n} produtos`} na lista.</p>
     <form id="form-valor" class="cartao"><label class="campo">Valor<input id="valor" inputmode="decimal" autocomplete="off" maxlength="14" placeholder="33,40" value="${esc(valor)}"></label><button type="submit" class="btn principal largo">Buscar produtos</button></form>
     <div id="combinacoes" role="status">${respostaFechar()}</div>` : '<p class="vazio">A lista de produtos ainda não foi carregada.</p>'}`;
@@ -250,7 +251,7 @@ $('#main').onclick = (e) => {
 };
 $('#main').addEventListener('input', (e) => { // the link always carries what is written on screen
   if (e.target.id === 'base') { // the result goes to the search below; the old answer leaves, it was for another amount
-    base = e.target.value; $('#com-acrescimo').textContent = contaAcrescimo();
+    base = e.target.value; $('#com-acrescimo').textContent = contaAcrescimo(); $('#diferenca').textContent = diferenca();
     const c = centavos(base); valor = c ? (comAcrescimo(c) / 100).toFixed(2).replace('.', ',') : ''; combinacao = null;
     if ($('#valor')) { $('#valor').value = valor; $('#combinacoes').innerHTML = ''; }
     return;

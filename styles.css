@@ -111,3 +111,4 @@ dialog h2 { margin-bottom:10px; font-size:20px; } dialog ol { margin:0 0 16px; p
 .calc { margin-top:14px; } .calc h3 { margin-bottom:10px; } .calc .campo { margin-bottom:0; } .calc input, .calc output { font-size:24px; font-weight:700; }
 .calc output { display:flex; align-items:center; min-height:58px; margin-top:5px; padding:0 14px; border-radius:var(--raio); background:var(--ok-fundo); color:var(--ok); }
 @media (max-width:480px) { .calc .dupla { gap:12px; } }
+#diferenca { background:var(--fundo); color:var(--tinta); }
