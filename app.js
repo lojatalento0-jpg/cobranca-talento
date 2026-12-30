@@ -1,6 +1,6 @@
-import { api } from './api.js?v=19'; // same ?v= on every file: bump all together on publish
-import { FAIXAS, FORA, perfil, situacao, reacao, vencemHoje, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando, MOTIVOS, centavos, comAcrescimo, ACRESCIMO, chaveDe, fecharValor, TETO_VALOR } from './logica.js?v=19';
-import { lerArquivos, lerAniversarios, lerListaValor } from './carga.js?v=19';
+import { api } from './api.js?v=20'; // same ?v= on every file: bump all together on publish
+import { FAIXAS, FORA, perfil, situacao, reacao, vencemHoje, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando, MOTIVOS, centavos, comAcrescimo, ACRESCIMO, chaveDe, fecharValor, TETO_VALOR } from './logica.js?v=20';
+import { lerArquivos, lerAniversarios, lerListaValor } from './carga.js?v=20';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -156,7 +156,7 @@ function telaNiver() {
 // Fechar valor: the person types an amount and gets products of the list that add up to it.
 let base = '', valor = '', combinacao = null, vistas = new Set(); // typed amount and last answer, kept when switching tabs
 const reais = (c) => brl(c / 100);
-const combinar = (itens, titulo, total) => `<section class="cartao combina"><div class="linha"><h3>${titulo}</h3><span class="valor">${reais(total)}</span></div>${itens.map((x) => `<div class="rl"><span><strong>${x.usar} ×</strong> ${esc(x.descricao)}<small>código ${esc(x.codigo)} · ${reais(x.preco)} cada · ${x.quantidade} na lista</small></span><b>${reais(x.preco * x.usar)}</b></div>`).join('')}</section>`;
+const combinar = (itens, titulo, total) => `<section class="cartao combina"><div class="linha"><h3>${titulo}</h3><span class="valor">${reais(total)}</span></div>${itens.map((x) => `<div class="rl"><span><strong>${x.usar} × ${esc(x.descricao)}</strong><strong class="codigo">Código ${esc(x.codigo)}</strong><small>${reais(x.preco)} cada · ${x.quantidade} na lista</small></span><b>${reais(x.preco * x.usar)}</b></div>`).join('')}</section>`;
 function respostaFechar() {
   const r = combinacao; if (!r) return '';
   if (r.erro) return `<p class="aviso erro">${r.erro}</p>`;

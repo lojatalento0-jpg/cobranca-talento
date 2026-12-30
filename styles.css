@@ -107,7 +107,7 @@ dialog h2 { margin-bottom:10px; font-size:20px; } dialog ol { margin:0 0 16px; p
 #main > h2 + .aviso { margin-top:12px; } #carga-lista .meta { margin-bottom:14px; } #main > [data-carregar], #main > [data-lista] { display:flex; margin:14px 0 16px; }
 /* Fechar valor */
 #form-valor { margin:14px 0; } #valor { font-size:24px; font-weight:700; } #combinacoes { scroll-margin-top:12px; }
-.combina { margin-bottom:14px; } .combina .rl small { display:block; font-size:14px; color:var(--suave); } .combina .rl span { min-width:0; overflow-wrap:anywhere; }
+.combina { margin-bottom:14px; } .combina .rl small { display:block; font-size:14px; color:var(--suave); } .combina .rl span { min-width:0; overflow-wrap:anywhere; } .combina .rl strong { font-size:18px; font-weight:800; line-height:1.3; } .combina .rl .codigo { display:block; margin:2px 0; }
 .calc { margin-top:14px; } .calc h3 { margin-bottom:10px; } .calc .campo { margin-bottom:0; } .calc input, .calc output { font-size:24px; font-weight:700; }
 .calc output { display:flex; align-items:center; min-height:58px; margin-top:5px; padding:0 14px; border-radius:var(--raio); background:var(--ok-fundo); color:var(--ok); }
 @media (max-width:480px) { .calc .dupla { gap:12px; } }
