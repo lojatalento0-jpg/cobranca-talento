@@ -1,6 +1,6 @@
-import { api } from './api.js?v=20'; // same ?v= on every file: bump all together on publish
-import { FAIXAS, FORA, perfil, situacao, reacao, vencemHoje, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando, MOTIVOS, centavos, comAcrescimo, ACRESCIMO, chaveDe, fecharValor, TETO_VALOR } from './logica.js?v=20';
-import { lerArquivos, lerAniversarios, lerListaValor } from './carga.js?v=20';
+import { api } from './api.js?v=21'; // same ?v= on every file: bump all together on publish
+import { FAIXAS, FORA, perfil, situacao, reacao, vencemHoje, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando, MOTIVOS, centavos, comAcrescimo, ACRESCIMO, chaveDe, fecharValor, acharCodigo, TETO_VALOR } from './logica.js?v=21';
+import { lerArquivos, lerAniversarios, lerListaValor } from './carga.js?v=21';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -166,11 +166,19 @@ function respostaFechar() {
   const d = r.perto.total - r.alvo;
   return `<p class="aviso atencao"><b>${nada}</b> A mais próxima que achei ${d > 0 ? 'passa' : 'fica'} ${reais(Math.abs(d))}${d > 0 ? '' : ' abaixo'}.</p>${combinar(r.perto.itens, 'Mais próxima', r.perto.total)}`;
 }
+let codigoDep = ''; // code looked up in warehouse 02 (every line of the list comes from it), kept when switching tabs
+function respostaDeposito() {
+  if (!codigoDep) return '';
+  const p = acharCodigo(D.produtos, codigoDep);
+  return p ? `<p class="aviso ok"><b>Tem ${p.quantidade.toLocaleString('pt-BR')} no depósito 02.</b><br><b>${esc(p.descricao)}</b><br>Código ${esc(p.codigo)} · ${brl(p.preco)} cada</p>`
+    : `<p class="aviso atencao"><b>O código ${esc(codigoDep)} não está na lista do depósito 02.</b> Confira o número. Se estiver certo, o produto estava sem quantidade no depósito ou sem preço.</p>`;
+}
 const diferenca = () => { const c = centavos(base); return c === null ? '—' : reais(comAcrescimo(c) - c); };
 const contaAcrescimo = () => { const c = centavos(base); return c === null ? (base.trim() ? 'Confira o valor' : '—') : reais(comAcrescimo(c)); };
 function telaFechar() {
   const n = D.produtos.length;
   return `<h2 tabindex="-1">Fechar valor</h2>
+    ${n ? `<form id="form-deposito" class="cartao deposito"><h3>Tem no depósito 02?</h3><div class="consulta"><label class="campo">Código do produto<input id="codigo-dep" autocomplete="off" maxlength="20" placeholder="5238" value="${esc(codigoDep)}"></label><button type="submit" class="btn">Consultar</button></div><div id="resposta-dep" role="status">${respostaDeposito()}</div><p class="meta">Pela lista "${esc(D.lista)}". Não é o estoque de agora.</p></form>` : ''}
     <section class="cartao calc"><h3>Calculadora de ${ACRESCIMO}%</h3><div class="dupla"><label class="campo">Valor<input id="base" inputmode="decimal" autocomplete="off" maxlength="14" placeholder="17,50" value="${esc(base)}"></label><p class="campo">Com ${ACRESCIMO}% a mais<output id="com-acrescimo" for="base">${contaAcrescimo()}</output></p><p class="campo">Diferença<output id="diferenca" for="base">${diferenca()}</output></p></div></section>
     <h3>Buscar produtos</h3>${n ? `<p class="meta">A diferença já vem da calculadora, mas você pode digitar outro valor.</p>
     <form id="form-valor" class="cartao"><label class="campo">Valor<input id="valor" inputmode="decimal" autocomplete="off" maxlength="14" placeholder="33,40" value="${esc(valor)}"></label><button type="submit" class="btn principal largo">Buscar produtos</button></form>
@@ -230,6 +238,7 @@ function desenhar() {
   $('#dados').hidden = ['niver', 'fechar'].includes(aba) && !ficha; // that notice is about charging
   $('#abrir-carga').classList.toggle('principal', velhos() > 0 && !ficha); // one red button per screen: on a client it is the WhatsApp one
   if ($('#form-valor')) $('#base').onkeydown = (e) => { if (e.key === 'Enter') { buscarValor(); $('#combinacoes').scrollIntoView({ block: 'nearest' }); } };
+  if ($('#form-deposito')) $('#form-deposito').onsubmit = (e) => { e.preventDefault(); codigoDep = $('#codigo-dep').value.trim(); $('#resposta-dep').innerHTML = respostaDeposito(); if (!codigoDep) $('#codigo-dep').focus(); else $('#codigo-dep').select(); };
   if ($('#form-valor')) $('#form-valor').onsubmit = (e) => { e.preventDefault(); buscarValor(); };
   if ($('#busca')) { let t; $('#busca').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { busca = e.target.value; $('#lista').innerHTML = listaClientes(); }, 150); }; }
   if (ficha) {

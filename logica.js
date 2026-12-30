@@ -281,6 +281,8 @@ function alcancar(itens, alvo, teto, fim) {
   return { de, montar, completo };
 }
 export const chaveDe = (c) => c.map((x) => `${x.codigo}:${x.preco}:${x.usar}`).sort().join('|');
+// Product of the list by its code, typed with or without spaces and leading zeros.
+export const acharCodigo = (produtos, codigo) => { const n = (c) => String(c).trim().toUpperCase().replace(/^0+(?=.)/, ''); return produtos.find((p) => n(p.codigo) === n(codigo)); };
 // evitar: keys of combinations already shown. Returns { exatas: [combination], perto: { total, itens } | null, completo }. A combination is [{ codigo, descricao, preco, quantidade, usar }], preco in cents.
 export function fecharValor(produtos, alvo, { limite = 5, ms = 3000, sorteio = Math.random, evitar = new Set() } = {}) {
   const teto = alvo + Math.min(alvo, 1000); // up to R$ 10,00 above, for the closest one
