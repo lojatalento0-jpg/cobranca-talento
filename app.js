@@ -1,6 +1,6 @@
-import { api } from './api.js?v=21'; // same ?v= on every file: bump all together on publish
-import { FAIXAS, FORA, perfil, situacao, reacao, vencemHoje, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando, MOTIVOS, centavos, comAcrescimo, ACRESCIMO, chaveDe, fecharValor, acharCodigo, TETO_VALOR } from './logica.js?v=21';
-import { lerArquivos, lerAniversarios, lerListaValor } from './carga.js?v=21';
+import { api } from './api.js?v=22'; // same ?v= on every file: bump all together on publish
+import { FAIXAS, FORA, perfil, situacao, reacao, vencemHoje, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando, mesesIncompletos, MOTIVOS, centavos, comAcrescimo, ACRESCIMO, chaveDe, fecharValor, acharCodigo, TETO_VALOR } from './logica.js?v=22';
+import { lerArquivos, lerAniversarios, lerListaValor } from './carga.js?v=22';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -12,6 +12,7 @@ const data = (iso) => { // DD/MM, with the year only when it is not the current 
 };
 const semAcento = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); // HighSoft names come without accents, phone keyboards add them
 const emGeral = (n) => n ? `${Math.abs(n)} ${Math.abs(n) === 1 ? 'dia' : 'dias'} ${n < 0 ? 'antes' : 'depois'}` : 'no dia';
+const mes = (m) => new Date(2000, m - 1).toLocaleDateString('pt-BR', { month: 'long' });
 const RESULTADOS = { sem_resposta: 'Sem resposta', respondeu: 'Respondeu', prometeu: 'Prometeu pagar', pagou: 'Pagou', recusou: 'Recusou' };
 const linha = (rot, v, cor = '') => `<div class="rl"><span>${cor ? `<i class="ponto ${cor}"></i>` : ''}${rot}</span><b>${brl(v)}</b></div>`;
 const VAZIO = () => ({ clientes: [], titulos: [], contatos: [], aniversariantes: [], parabens: [], tirados: [], falhas: [], lista: '', produtos: [], config: {} });
@@ -112,10 +113,11 @@ function conta({ c, s, e }) {
   const saldo = Math.round((s.aberto + s.juros) * 100) / 100;
   if (!s.desde) return `<section class="cartao conta"><p>${saldo < 0 ? `Tem ${brl(-saldo)} de crédito na loja.` : saldo > 0 ? `Nada vencido: o crédito cobriu. Ainda vai vencer ${brl(saldo)}.` : 'Nada em aberto.'}</p>${abertos(por(c.codigo).t)}</section>`;
   const titulo = s.atraso > 0 ? (c.sem_cobranca ? 'Vencido, com juros' : 'A cobrar hoje') : s.atraso ? `Vence em ${data(s.desde)}` : 'Vence hoje';
+  const cobrado = (s.atraso > 0 || s.venceHoje >= 1) && s.cobrar >= 1 && !c.sem_cobranca && e.volta > api.hoje;
   return `<section class="cartao conta ${s.faixa ? FAIXAS[s.faixa].cor : ''}"><div class="rl total"><span>${titulo}</span><b>${brl(s.cobrar)}</b></div>
     ${s.atraso > 0 ? `<p class="meta">Em aberto desde ${data(s.desde)} ${chip(s.faixa, `${s.atraso}d: `)}</p>` : ''}
-    ${s.juros ? linha('Juros de 1% ao mês, já somados', s.juros) : ''}${s.credito ? linha('Crédito de devolução, já descontado', s.credito) : ''}${s.aVencer > 0 ? linha('Ainda vai vencer', s.aVencer) : s.aVencer < 0 ? linha('Devolução com data futura, ainda não descontada', -s.aVencer) : ''}
-    ${s.atraso > 0 && s.cobrar >= 1 && !c.sem_cobranca && e.volta > api.hoje ? `<p class="meta">${e.promessa === e.volta ? `Prometeu pagar em ${data(e.promessa)}` : 'Já cobrado'}. ${volta() ? `Volta para Atrasadas ${e.promessa === e.volta ? 'nesse dia' : 'em ' + data(e.volta)}.` : 'Dívida antiga: não volta para Atrasadas, procure em Clientes.'}</p>` : ''}
+    ${s.atraso > 0 && s.venceHoje ? linha('Desse valor, vence hoje', s.venceHoje) : ''}${s.juros ? linha('Juros de 1% ao mês, já somados', s.juros) : ''}${s.credito ? linha('Crédito de devolução, já descontado', s.credito) : ''}${s.aVencer > 0 ? linha('Ainda vai vencer', s.aVencer) : s.aVencer < 0 ? linha('Devolução com data futura, ainda não descontada', -s.aVencer) : ''}
+    ${cobrado ? `<p class="meta">${e.promessa === e.volta ? `Prometeu pagar em ${data(e.promessa)}` : 'Já cobrado'}. ${volta() ? `Volta para Atrasadas ${e.promessa === e.volta ? 'nesse dia' : 'em ' + data(e.volta)}.` : 'Dívida antiga: não volta para Atrasadas, procure em Clientes.'}</p>` : ''}
     ${abertos(por(c.codigo).t)}</section>`;
 }
 function telaFicha(cod) {
@@ -137,7 +139,7 @@ function telaFicha(cod) {
 
 // Birthdays: no amounts and no link to the client's page, which shows the debt.
 function telaNiver() {
-  const faltam = mesesFaltando(D.aniversariantes, api.hoje).map((m) => new Date(2000, m - 1).toLocaleDateString('pt-BR', { month: 'long' })).join(' e ');
+  const faltam = mesesFaltando(D.aniversariantes, api.hoje).map(mes).join(' e ');
   const titulo = `<h2 tabindex="-1">Aniversários</h2>${faltam ? `<p class="aviso atencao">Os aniversários de <b>${faltam}</b> ainda não foram carregados.</p>` : ''}<button type="button" class="btn" data-carregar>Carregar aniversários</button>`;
   if (!D.aniversariantes.length) return titulo;
   const g = (L.niver ||= aniversariantes(D.aniversariantes, D.clientes, D.parabens, D.tirados, D.falhas, api.hoje));
@@ -281,6 +283,7 @@ async function salvar(e) {
   e.preventDefault(); const form = e.target, b = form.querySelector('button');
   const f = Object.fromEntries(new FormData(form)), prometeu = f.resultado === 'prometeu';
   if (prometeu && !f.promessa_em) { dizer('erro', 'Informe a data que o cliente prometeu pagar.'); form.promessa_em.focus(); return; }
+  if (!prometeu && f.promessa_em) { dizer('erro', 'Você preencheu a data da promessa. Escolha Prometeu pagar em Resultado, ou apague a data.'); form.resultado.focus(); return; }
   const novo = { cliente: ficha, canal: f.canal, resultado: f.resultado, promessa_em: prometeu ? f.promessa_em : null, obs: f.obs.trim() || null };
   if (salvando) { dizer('info', 'Ainda salvando a cobrança anterior. Espere um instante e toque em Salvar de novo.'); return; }
   const saiu = () => ficha === novo.cliente ? '' : D.clientes.find((c) => c.codigo === novo.cliente)?.nome || 'Outro cliente'; // went to another screen before the answer came
@@ -290,7 +293,9 @@ async function salvar(e) {
     if (!ficha || !saiu()) { desenhar(); $('#main h2').focus({ preventScroll: true }); } // never wipe what is being typed for another client
     dizer('ok pulso', saiu() ? `${saiu()}: cobrança salva.` : 'Cobrança salva.');
   } catch (err) {
-    b.disabled = false; b.textContent = 'Salvar'; dizer('erro', saiu() ? `${saiu()}: a cobrança não foi salva. ${err.message}` : err.message);
+    b.disabled = false; b.textContent = 'Salvar';
+    if (err.semRede) dizer('erro', `${saiu() ? saiu() + ': a' : 'A'} internet falhou e não sei se a cobrança foi salva. Recarregue a tela e confira o histórico antes de salvar de novo.`);
+    else dizer('erro', saiu() ? `${saiu()}: a cobrança não foi salva. ${err.message}` : err.message);
     if (!api.logado()) login('A cobrança não foi salva. ' + err.message);
   } finally { salvando = false; }
 }
@@ -339,9 +344,12 @@ $('#arquivos').onchange = async (e) => {
   zerar(); avisar('<p class="lendo">Lendo…</p>'); e.target.disabled = true;
   try {
     carga = await lerArquivos(arquivos);
+    // A due-date filter in HighSoft drops every older debt at once: say it by name, before the database asks for confirmation.
+    const inicio = carga.abertos.reduce((m, x) => x[2] < m ? x[2] : m, '9'), somem = D.titulos.filter((t) => !t.pago_em && !t.saiu_em && t.vencimento < inicio);
+    const filtrado = somem.length >= 20 ? `<p class="aviso erro"><b>Parece que este relatório saiu com filtro de data.</b> Ele começa em ${inicio.split('-').reverse().join('/')}, e o app tem ${somem.length.toLocaleString('pt-BR')} títulos em aberto mais antigos, que sairiam da lista. Toque em Cancelar e tire de novo sem filtro.</p>` : '';
     avisar(`<section class="cartao"><h3>Relatório de ${data(carga.data)}</h3><div class="rl"><span>Contas em aberto</span><b>${carga.abertos.length.toLocaleString('pt-BR')}</b></div>${linha('Total, sem cartão e Pix', carga.total)}${carga.pagos.length ? `<div class="rl"><span>Títulos pagos, até ${data(carga.pagosAte)}</span><b>${carga.pagos.length.toLocaleString('pt-BR')}</b></div>` : ''}</section>
-      ${carga.data === api.hoje ? '' : '<p class="aviso atencao">Este relatório não é de hoje: quem pagou depois dele continua na lista.</p>'}`);
-    $('#gravar').hidden = false; $('#gravar').focus();
+      ${carga.data === api.hoje ? '' : '<p class="aviso atencao">Este relatório não é de hoje: quem pagou depois dele continua na lista.</p>'}${filtrado}`);
+    $('#gravar').hidden = false; $('#gravar').classList.toggle('principal', !filtrado); $(filtrado ? '#fechar-carga' : '#gravar').focus();
   } catch (err) { avisar(`<p class="aviso erro">${esc(err.message)}</p>`); } finally { e.target.disabled = false; e.target.value = ''; }
 };
 $('#gravar').onclick = async () => {
@@ -367,8 +375,8 @@ $('#arquivos-niver').onchange = async (e) => {
   try {
     const m = new Map(); let semData = 0; // files of different months repeat the clients without a date: count them once
     for (const f of arquivos) { const r = lerAniversarios(await f.arrayBuffer(), f.name); r.pessoas.forEach((p) => m.set(p[0], p)); semData = Math.max(semData, r.semData); }
-    pessoas = [...m.values()]; const dias = pessoas.map((p) => p[3]).sort(), br = (d) => d.split('-').reverse().join('/');
-    avisarNiver(`<section class="cartao"><div class="rl"><span>Clientes com data de nascimento</span><b>${pessoas.length}</b></div><div class="rl"><span>Do primeiro ao último aniversário</span><b>${br(dias[0])} a ${br(dias.at(-1))}</b></div><div class="rl"><span>Sem data no cadastro, ficam de fora</span><b>${semData}</b></div></section>`);
+    pessoas = [...m.values()]; const dias = pessoas.map((p) => p[3]).sort(), partes = mesesIncompletos(dias).map(mes).join(' e '), br = (d) => d.split('-').reverse().join('/');
+    avisarNiver(`<section class="cartao"><div class="rl"><span>Clientes com data de nascimento</span><b>${pessoas.length}</b></div><div class="rl"><span>Do primeiro ao último aniversário</span><b>${br(dias[0])} a ${br(dias.at(-1))}</b></div><div class="rl"><span>Sem data no cadastro, ficam de fora</span><b>${semData}</b></div></section>${partes ? `<p class="aviso atencao">Parece que faltam dias de <b>${partes}</b>. Se o arquivo não tem o mês inteiro, quem ficou de fora não vai aparecer. Tire do dia 1 ao último dia do mês.</p>` : ''}`);
     $('#gravar-niver').hidden = false; $('#gravar-niver').focus();
   } catch (err) { avisarNiver(`<p class="aviso erro">${esc(err.message)}</p>`); } finally { e.target.disabled = false; e.target.value = ''; }
 };

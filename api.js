@@ -8,7 +8,7 @@ const guardar = (v) => { sessao = v; v ? localStorage.setItem(KEY, JSON.stringif
 const H = () => ({ apikey: CFG.publishableKey, Authorization: 'Bearer ' + (sessao?.access_token || CFG.publishableKey), 'Content-Type': 'application/json' });
 
 const SEM_REDE = 'Sem conexão com o servidor. Confira a internet e tente de novo.';
-const semRede = () => { throw new Error(SEM_REDE); }; // also for an answer cut in the middle
+const semRede = () => { throw Object.assign(new Error(SEM_REDE), { semRede: true }); }; // also for an answer cut in the middle
 const rede = (url, opcoes) => fetch(url, opcoes).catch(semRede);
 const trocar = (refresh_token) => rede(CFG.url + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { apikey: CFG.publishableKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token }) });
 
@@ -31,6 +31,7 @@ if (ao_vivo) {
 let renovando = null; // parallel requests share one refresh: the refresh token is single-use
 const renovar = (dono) => renovando ||= (async () => {
   const enviado = sessao.refresh_token, n = await trocar(enviado);
+  if (!n.ok && ![400, 401, 403].includes(n.status)) throw new Error(`O servidor não respondeu direito agora (${n.status}). Tente de novo em alguns minutos.`); // a hiccup, not a refusal: keep the session
   const nova = n.ok ? await n.json().catch(semRede) : null; // body first: no await between the check and the write
   conferir(dono);
   if (sessao.refresh_token !== enviado) return; // another tab of the same person renewed first: theirs wins

@@ -143,7 +143,8 @@ export async function lerArquivos(arquivos) {
   if (!r.abertos.length) throw new Error('Falta o relatório de contas em aberto. O de títulos pagos entra sempre junto com ele.');
   if (r.abertos.length > 1) throw new Error('Escolha só um relatório de contas em aberto, o mais novo.');
   const carga = montar(r.abertos[0], r.pagos);
-  if (!carga.data) throw new Error('Não achei a data deste relatório. Tire de novo no HighSoft, sem filtro de cliente nem de data.');
+  // The date comes from the late titles. A report without any was filtered: accepted, it would take every other debt off the list.
+  if (!carga.data) throw new Error('Este relatório não tem nenhuma notinha vencida, então saiu do HighSoft com filtro. O app precisa de todas as contas em aberto e separa sozinho as que vencem hoje. Tire de novo sem filtro de data nem de cliente. Nada foi salvo.');
   return carga;
 }
 

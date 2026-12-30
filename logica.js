@@ -35,15 +35,18 @@ export function situacao(titulos, hoje) {
   const soma = (l) => l.reduce((x, t) => x + t.valor, 0), ate = dividas[0]?.vencimento > hoje ? dividas[0].vencimento : hoje;
   const credito = -soma(abertos.filter((t) => t.valor < 0 && t.vencimento <= ate));
   const s = { aberto: cent(soma(abertos)), qtd: dividas.length, desde: null, atrasoJanela: 0, cobrar: 0, venceHoje: 0, juros: 0, credito, aVencer: cent(soma(abertos.filter((t) => t.vencimento > ate))) };
-  let resto = credito;
+  let resto = credito; const faltam = []; // [due date, days late, amount]
   dividas.filter((t) => t.vencimento <= ate).forEach((t) => {
     const d = dias(hoje, t.vencimento), juros = d > 1 ? t.valor * 0.01 / 30 * d : 0, falta = t.valor + juros - resto;
     s.juros += juros; resto = Math.max(0, -falta);
     if (falta < 0.005) return; // covered by the credit
     if (!d) s.venceHoje += falta;
-    s.cobrar += falta; s.desde ??= t.vencimento;
-    if (d <= JANELA) s.atrasoJanela = Math.max(s.atrasoJanela, d); // only debts inside the window count for the list
+    s.cobrar += falta; faltam.push([t.vencimento, d, falta]);
   });
+  // Cents left on an old title are charged, but do not make the client late, unless cents are all there is.
+  const grandes = faltam.filter(([, , v]) => v >= 1), base = grandes.length ? grandes : faltam;
+  s.desde = base[0]?.[0] ?? null;
+  s.atrasoJanela = Math.max(0, ...base.map(([, d]) => d).filter((d) => d <= JANELA)); // only debts inside the window count for the list
   const atraso = s.desde ? dias(hoje, s.desde) : 0;
   return { ...s, cobrar: cent(s.cobrar), venceHoje: cent(s.venceHoje), juros: cent(s.juros), atraso, faixa: atraso > 0 ? faixaDe(atraso) : null };
 }
@@ -150,6 +153,7 @@ export function sugestao({ s, p, pr, k }) {
   const canal = melhorCanal(k);
   let acao, motivo;
   if (s.atraso < 0 && !(s.cobrar < 1) && pr.cumpridas >= 2 && !pr.quebradas) [acao, motivo] = ['Só lembrar um dia antes do vencimento', `cumpriu ${pr.cumpridas} promessas`];
+  else if (s.atraso === 0 && s.venceHoje >= 1) [acao, motivo] = ['Lembrar pelo WhatsApp', 'vence hoje'];
   else if (!(s.atraso > 0) || s.cobrar < 1) [acao, motivo] = ['Nada a fazer agora', s.atraso > 0 ? 'falta menos de R$ 1,00' : 'sem atraso'];
   else if (s.atraso >= ESCRITORIO) [acao, motivo] = ['Decisão do dono: enviar ao escritório', 'mais de 5 anos de atraso'];
   else if (pr.quebradas >= 2) [acao, motivo] = ['Ligar ou ir pessoalmente', `quebrou ${pr.quebradas} promessas`];
@@ -214,6 +218,8 @@ export function aniversariantes(lista, clientes, parabens, tirados, falhas, hoje
 }
 // Months nobody was loaded for: today's and, in the last days of a month, the next one. An empty list must not read as "nobody today".
 export const mesesFaltando = (lista, hoje) => [...new Set([hoje, add(hoje, 5)].map((d) => d.slice(5, 7)))].filter((m) => !lista.some((a) => a.aniversario.startsWith(m)));
+// Months the birthday file seems to bring only in part. dias: sorted 'MM-DD'.
+export const mesesIncompletos = (dias) => [...new Set(dias.map((d) => d.slice(0, 2)))].filter((m) => { const l = dias.filter((d) => d.startsWith(m)).map((d) => +d.slice(3)); return l[0] > 3 || l.at(-1) < 26; });
 export const quandoFoi = ({ dia, atras }) => { const d = NOMES_DIA[new Date(dia).getUTCDay()]; return !atras ? 'hoje' : atras === 1 ? 'ontem' : `${['sábado', 'domingo'].includes(d) ? 'no' : 'na'} ${d}`; };
 // Owner's text (2026-12-29), word for word; only the name changes. Same text for the days before.
 export const mensagemNiver = (x) => `Olá, ${chamar(x.nome)}! Aqui é da Loja Talento.\n\nParabéns pelo seu dia! Um só dia não é suficiente para dizer o quanto sua parceria é importante para nós. Mesmo assim, desejamos um dia de muita felicidade, que o seu aniversário seja incrível e que Deus abençoe grandemente a sua Vida. Esperamos ter você conosco por muitos e muitos outros aniversários.`;
