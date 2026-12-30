@@ -1,6 +1,6 @@
-import { api } from './api.js?v=22'; // same ?v= on every file: bump all together on publish
-import { FAIXAS, FORA, perfil, situacao, reacao, vencemHoje, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando, mesesIncompletos, MOTIVOS, centavos, comAcrescimo, ACRESCIMO, chaveDe, fecharValor, acharCodigo, TETO_VALOR } from './logica.js?v=22';
-import { lerArquivos, lerAniversarios, lerListaValor } from './carga.js?v=22';
+import { api } from './api.js?v=23'; // same ?v= on every file: bump all together on publish
+import { FAIXAS, FORA, perfil, situacao, reacao, vencemHoje, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, soVenceHoje, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando, mesesIncompletos, MOTIVOS, centavos, comAcrescimo, ACRESCIMO, chaveDe, fecharValor, acharCodigo, TETO_VALOR } from './logica.js?v=23';
+import { lerArquivos, lerAniversarios, lerListaValor } from './carga.js?v=23';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -95,10 +95,10 @@ const fone = (n) => { const m = String(n || '').match(/^55(\d\d)(\d{4,5})(\d{4})
 const linkZap = (tel, msg) => `https://wa.me/${tel}?text=${encodeURIComponent(msg)}`;
 function zap({ c, s, e }) {
   if (c.sem_cobranca) return '<p class="aviso atencao"><b>Não cobrar.</b> Está com o escritório, faleceu, ou foi pedido para não cobrar.</p>';
-  const msg = mensagemWhats(c.nome, s, D.config.pix, e.promessa === api.hoje);
+  const soHoje = soVenceHoje(s, e, api.hoje), msg = mensagemWhats(c.nome, s, D.config.pix, e.promessa === api.hoje, soHoje);
   if (!msg) return '';
   if (!WHATS.test(c.telefone || '')) return '<p class="meta">Sem WhatsApp cadastrado na Carteira.</p>';
-  return `<a class="btn principal largo" id="zap" href="${linkZap(c.telefone, msg)}" target="_blank" rel="noopener noreferrer">Cobrar pelo WhatsApp</a>`;
+  return `<a class="btn principal largo" id="zap" href="${linkZap(c.telefone, msg)}" target="_blank" rel="noopener noreferrer">${soHoje ? 'Lembrar do que vence hoje' : 'Cobrar pelo WhatsApp'}</a>${soHoje ? `<p class="meta">A mensagem pede só ${brl(s.venceHoje)}, que vence hoje. O atrasado ${e.promessa === e.volta ? `tem pagamento prometido para ${data(e.promessa)}` : `está na pausa depois da última cobrança e volta a ser pedido em ${data(e.volta)}`}.</p>` : ''}`;
 }
 // Each open title under the total, oldest first, without interest: the sum is what HighSoft shows.
 function abertos(t) {
@@ -112,7 +112,7 @@ function conta({ c, s, e }) {
   const volta = () => { const { t, k } = por(c.codigo); return listaDoDia([c], t, k, e.volta).lista.length; }; // a debt past the window never comes back to the list
   const saldo = Math.round((s.aberto + s.juros) * 100) / 100;
   if (!s.desde) return `<section class="cartao conta"><p>${saldo < 0 ? `Tem ${brl(-saldo)} de crédito na loja.` : saldo > 0 ? `Nada vencido: o crédito cobriu. Ainda vai vencer ${brl(saldo)}.` : 'Nada em aberto.'}</p>${abertos(por(c.codigo).t)}</section>`;
-  const titulo = s.atraso > 0 ? (c.sem_cobranca ? 'Vencido, com juros' : 'A cobrar hoje') : s.atraso ? `Vence em ${data(s.desde)}` : 'Vence hoje';
+  const titulo = s.atraso > 0 ? (c.sem_cobranca ? 'Vencido, com juros' : soVenceHoje(s, e, api.hoje) ? 'Total com o atrasado' : 'A cobrar hoje') : s.atraso ? `Vence em ${data(s.desde)}` : 'Vence hoje';
   const cobrado = (s.atraso > 0 || s.venceHoje >= 1) && s.cobrar >= 1 && !c.sem_cobranca && e.volta > api.hoje;
   return `<section class="cartao conta ${s.faixa ? FAIXAS[s.faixa].cor : ''}"><div class="rl total"><span>${titulo}</span><b>${brl(s.cobrar)}</b></div>
     ${s.atraso > 0 ? `<p class="meta">Em aberto desde ${data(s.desde)} ${chip(s.faixa, `${s.atraso}d: `)}</p>` : ''}

@@ -71,9 +71,13 @@ export const PROMESSA_HOJE = 'Bom dia, *{nome}*! Tudo bem? 😊\n\nAqui é da Lo
 const EMPRESA = /LTDA|EIRELI| ME$|S\/A|S\.A\.|COOPERATIVA|IGREJA|CONSTRUTORA|INDUSTRIA|COMERCIO|MOVEIS|FARMACIA|ASSOCIA|CONDOMINIO/; // called by the full name, a person by the first
 export const WHATS = /^55\d{10,11}$/; // phone format WhatsApp accepts
 const chamar = (nome) => { const n = String(nome || '').trim().toUpperCase(); return (EMPRESA.test(n) ? n : n.split(/\s+/)[0]).toLowerCase().replace(/(^|\P{L})\p{L}/gu, (c) => c.toUpperCase()); };
+// While the client waits (PAUSA or a promise ahead) the older debt was already charged: only what is due today is asked for (user, 2026-12-30).
+// A promise for today keeps its own text, with the total.
+export const soVenceHoje = (s, e, hoje) => s.atraso > 0 && s.venceHoje >= 1 && e.volta > hoje && e.promessa !== hoje;
 // Ready-to-send WhatsApp text (the cashier presses send; nothing is sent by the app). null = nothing to charge, or a case for the law office.
-export function mensagemWhats(nome, s, pix, prometeuHoje) {
+export function mensagemWhats(nome, s, pix, prometeuHoje, soHoje) {
   if (!s.desde || s.cobrar < 1 || s.atraso >= ESCRITORIO) return null;
+  if (soHoje) s = { ...s, atraso: 0, cobrar: s.venceHoje };
   const v = {
     nome: chamar(nome),
     valor: s.cobrar.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), vencimento: s.desde.split('-').reverse().join('/'), pix,
