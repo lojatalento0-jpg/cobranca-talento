@@ -1,6 +1,6 @@
-import { api } from './api.js?v=17'; // same ?v= on every file: bump all together on publish
-import { FAIXAS, FORA, perfil, situacao, reacao, vencemHoje, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando, MOTIVOS, centavos, comAcrescimo, ACRESCIMO, chaveDe, fecharValor, TETO_VALOR } from './logica.js?v=17';
-import { lerArquivos, lerAniversarios } from './carga.js?v=17';
+import { api } from './api.js?v=18'; // same ?v= on every file: bump all together on publish
+import { FAIXAS, FORA, perfil, situacao, reacao, vencemHoje, listaDoDia, espera, promessas, melhorCanal, melhorDia, soPagaDepoisDeCobrar, sugestao, resumoGeral, rotuloCanal, agrupar, dias, JANELA, PAUSA, mensagemWhats, WHATS, aniversariantes, quandoFoi, mensagemNiver, mesesFaltando, MOTIVOS, centavos, comAcrescimo, ACRESCIMO, chaveDe, fecharValor, TETO_VALOR } from './logica.js?v=18';
+import { lerArquivos, lerAniversarios, lerListaValor } from './carga.js?v=18';
 
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -14,7 +14,7 @@ const semAcento = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const emGeral = (n) => n ? `${Math.abs(n)} ${Math.abs(n) === 1 ? 'dia' : 'dias'} ${n < 0 ? 'antes' : 'depois'}` : 'no dia';
 const RESULTADOS = { sem_resposta: 'Sem resposta', respondeu: 'Respondeu', prometeu: 'Prometeu pagar', pagou: 'Pagou', recusou: 'Recusou' };
 const linha = (rot, v, cor = '') => `<div class="rl"><span>${cor ? `<i class="ponto ${cor}"></i>` : ''}${rot}</span><b>${brl(v)}</b></div>`;
-const VAZIO = () => ({ clientes: [], titulos: [], contatos: [], aniversariantes: [], parabens: [], tirados: [], falhas: [], produtos: [], config: {} });
+const VAZIO = () => ({ clientes: [], titulos: [], contatos: [], aniversariantes: [], parabens: [], tirados: [], falhas: [], lista: '', produtos: [], config: {} });
 let D = VAZIO(), aba = 'hoje', filtro = '', busca = '', ficha = null;
 let T = new Map(), K = new Map(), R = {}; // titles/contacts by client; per-client summary cache
 const MAX = 150; // cards drawn at once; the rest is reached by search
@@ -172,9 +172,10 @@ function telaFechar() {
   const n = D.produtos.length;
   return `<h2 tabindex="-1">Fechar valor</h2>
     <section class="cartao calc"><h3>Calculadora de ${ACRESCIMO}%</h3><div class="dupla"><label class="campo">Valor<input id="base" inputmode="decimal" autocomplete="off" maxlength="14" placeholder="17,50" value="${esc(base)}"></label><p class="campo">Com ${ACRESCIMO}% a mais<output id="com-acrescimo" for="base">${contaAcrescimo()}</output></p><p class="campo">Diferença<output id="diferenca" for="base">${diferenca()}</output></p></div></section>
-    <h3>Buscar produtos</h3>${n ? `<p class="meta">O valor com ${ACRESCIMO}% já vem da calculadora, mas você pode digitar outro. ${n === 1 ? '1 produto' : `${n} produtos`} na lista.</p>
+    <h3>Buscar produtos</h3>${n ? `<p class="meta">O valor com ${ACRESCIMO}% já vem da calculadora, mas você pode digitar outro.</p>
     <form id="form-valor" class="cartao"><label class="campo">Valor<input id="valor" inputmode="decimal" autocomplete="off" maxlength="14" placeholder="33,40" value="${esc(valor)}"></label><button type="submit" class="btn principal largo">Buscar produtos</button></form>
-    <div id="combinacoes" role="status">${respostaFechar()}</div>` : '<p class="vazio">A lista de produtos ainda não foi carregada.</p>'}`;
+    <div id="combinacoes" role="status">${respostaFechar()}</div>` : '<p class="vazio">A lista de produtos ainda não foi carregada.</p>'}
+    <button type="button" class="btn" data-lista>${n ? 'Trocar a lista de produtos' : 'Carregar lista de produtos'}</button>${n ? `<p class="meta">Lista em uso: ${n === 1 ? '1 produto' : `${n.toLocaleString('pt-BR')} produtos`}, de "${esc(D.lista)}".</p>` : ''}`;
 }
 function buscarValor() {
   valor = $('#valor').value; const alvo = centavos(valor);
@@ -243,6 +244,7 @@ $('#main').onclick = (e) => {
   if (c) { rolagem = scrollY; daLista = true; location.hash = 'c=' + encodeURIComponent(c.dataset.cod); return; } // hash: phone Back returns to the list
   if (e.target.closest('[data-relatar]')) { $('#relato-aviso').innerHTML = ''; $('#relato').showModal(); return; }
   if (e.target.closest('[data-outras]')) { outrasCombinacoes(); return; }
+  if (e.target.closest('[data-lista]')) { zerarLista(); $('#carga-lista').showModal(); return; }
   if (e.target.closest('[data-carregar]')) { abrirNiver(); return; }
   const m = e.target.closest('[data-acao]');
   if (m) { acaoNiver(m); return; }
@@ -367,6 +369,28 @@ $('#gravar-niver').onclick = async () => {
   catch (err) {
     avisarNiver(`<p class="aviso erro">${esc(err.message)}</p>`);
     if (!api.logado()) { $('#carga-niver').close(); login('Os aniversários não foram salvos. ' + err.message); }
+  } finally { travar(false); b.textContent = 'Salvar'; }
+};
+// ---- List of "Fechar valor" ----
+let lista = null;
+const avisarLista = (html) => { $('#carga-lista-aviso').innerHTML = html; }, zerarLista = () => { lista = null; avisarLista(''); $('#gravar-lista').hidden = true; };
+$('#fechar-lista').onclick = () => $('#carga-lista').close();
+$('#carga-lista').oncancel = (e) => { if ($('#fechar-lista').disabled) e.preventDefault(); };
+$('#arquivo-lista').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  zerarLista(); avisarLista('<p class="lendo">Lendo…</p>'); e.target.disabled = true;
+  try {
+    lista = { nome: f.name, ...await lerListaValor(await f.arrayBuffer(), f.name) };
+    avisarLista(`<section class="cartao"><div class="rl"><span>Produtos que entram</span><b>${lista.itens.length}</b></div><div class="rl"><span>Sem preço ou com menos de 1 unidade, ficam de fora</span><b>${lista.fora}</b></div></section>`);
+    $('#gravar-lista').hidden = false; $('#gravar-lista').focus();
+  } catch (err) { avisarLista(`<p class="aviso erro">${esc(err.message)}</p>`); } finally { e.target.disabled = false; e.target.value = ''; }
+};
+$('#gravar-lista').onclick = async () => {
+  const b = $('#gravar-lista'), n = lista.itens.length, travar = (v) => { b.disabled = $('#arquivo-lista').disabled = $('#fechar-lista').disabled = v; }; travar(true); b.textContent = 'Salvando…';
+  try { await api.salvarLista(lista.nome, lista.itens); await iniciar(); $('#carga-lista').close(); dizer('ok pulso', `Lista salva: ${n} produtos.`); }
+  catch (err) {
+    avisarLista(`<p class="aviso erro">${esc(err.message)}</p>`);
+    if (!api.logado()) { $('#carga-lista').close(); login('A lista não foi salva. ' + err.message); }
   } finally { travar(false); b.textContent = 'Salvar'; }
 };
 // ---- Relatar problema ou melhoria: same form and words in every Talento app ----

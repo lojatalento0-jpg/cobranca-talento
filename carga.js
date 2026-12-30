@@ -171,3 +171,20 @@ export function lerAniversarios(buffer, arquivo) {
   if (!pessoas.length) throw new Error(`"${arquivo}" não tem nenhum cliente com data de nascimento. Confira o mês e os dias escolhidos no HighSoft. Nada foi salvo.`);
   return { pessoas, semData };
 }
+
+// ---- List of "Fechar valor": .xlsx with the columns code, description, quantity and sale price, in any order. ----
+const LISTA = { cod: 'codproduto', nome: 'descricao', qtd: 'quantidade', preco: 'preco' };
+export async function lerListaValor(buffer, arquivo) {
+  const linhas = await lerXlsx(buffer).catch(() => { throw new Error(`"${arquivo}" não abriu. Escolha a lista em Excel (.xlsx). Nada foi salvo.`); });
+  const cab = linhas.findIndex((l) => Object.values(LISTA).every((c) => [...l].some((h) => norm(h).startsWith(c))));
+  if (cab < 0) throw new Error(`"${arquivo}" precisa ter as colunas Cód. Produto, Descrição, Quantidade e Preço. Nada foi salvo.`);
+  const col = Object.fromEntries(Object.entries(LISTA).map(([k, c]) => [k, [...linhas[cab]].findIndex((h) => norm(h).startsWith(c))]));
+  const m = new Map(); let fora = 0;
+  for (const l of linhas.slice(cab + 1)) {
+    const cod = codigo(l[col.cod]); if (!cod) continue;
+    const qtd = numero(l[col.qtd]), preco = cent(numero(l[col.preco]));
+    if (qtd >= 1 && preco > 0) m.set(cod, [cod, String(l[col.nome] ?? '').trim() || 'Sem descrição', qtd, preco]); else fora++; // the search only uses whole units with a price
+  }
+  if (!m.size) throw new Error(`"${arquivo}" não tem nenhum produto com quantidade e preço. Nada foi salvo.`);
+  return { itens: [...m.values()], fora };
+}

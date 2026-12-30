@@ -112,6 +112,7 @@ const DEMO = {
     ['2007', 'GILDA EXEMPLO (FALECIDA)', '(48) 90000-0017', 0], ['2008', 'HEITOR EXEMPLO', '(48) 90000-0018', 1],
   ].map(([codigo, nome, telefone, n]) => ({ codigo, nome, telefone, aniversario: somar(n).slice(5) })),
   tirados: [],
+  lista: 'lista de exemplo',
   produtos: [ // "Fechar valor"
     ['501', 'Joelho 90 soldável 25 mm', 40, 1.9], ['502', 'Fita veda rosca 18 mm x 10 m', 25, 4.6], ['503', 'Registro de esfera 25 mm', 8, 14.5], ['504', 'Torneira de jardim 1/2', 6, 18.9],
     ['505', 'Bucha com parafuso 8 mm, cartela', 30, 5.2], ['506', 'Lixa para parede grão 120', 60, 2.35], ['507', 'Rolo de pintura 23 cm', 10, 16.7], ['508', 'Tomada dupla 10 A', 15, 12.8],
@@ -120,6 +121,7 @@ const DEMO = {
   parabens: [{ codigo: '2006', ano: +hoje.slice(0, 4) }],
 };
 
+const produtoDe = ([codigo, descricao, quantidade, preco]) => ({ codigo, descricao, quantidade, preco });
 export const api = {
   ao_vivo, logado: () => !ao_vivo || Boolean(sessao), email: () => (ao_vivo && sessao?.user?.email) || '',
   async entrar(email, senha) {
@@ -143,7 +145,7 @@ export const api = {
       const resto = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(total / 1000) - 1) }, (_, i) => pedir(url((i + 1) * 1000))));
       return primeira.concat(...resto);
     };
-    const [clientes, titulos, contatos, config, aniversariantes, parabens, tirados, falhas] = await Promise.all([
+    const [clientes, titulos, contatos, config, aniversariantes, parabens, tirados, falhas, listas] = await Promise.all([
       todos('cob_clientes', 'codigo,nome,telefone,sem_cobranca', 'codigo'),
       todos('cob_titulos', 'cliente,numero,vencimento,valor,pago_em,valor_pago,saiu_em', 'id'),
       todos('cob_contatos', 'id,cliente,quando,canal,resultado,promessa_em,obs', 'id'),
@@ -152,11 +154,12 @@ export const api = {
       todos('cob_parabens', 'codigo,ano', 'codigo,ano'),
       todos('cob_niver_tirados', 'codigo,fora', 'id'),
       todos('cob_niver_falhas', 'codigo,ano,motivo,telefone', 'id'),
+      pedir('/rest/v1/cob_listas_valor?select=nome,itens&order=id.desc&limit=1'),
     ]);
     if (!config.length) throw new Error('Este login não tem acesso à Cobrança. Saia e entre com outro login.'); // the database hides every row from other logins: never show that as "nobody to charge"
     // numeric columns may arrive as text; sums must never concatenate
     titulos.forEach((t) => { t.valor = Number(t.valor) || 0; if (t.valor_pago != null) t.valor_pago = Number(t.valor_pago) || 0; });
-    return { clientes, titulos, contatos, aniversariantes, parabens, tirados, falhas, produtos: [] /* the list of "Fechar valor" is not in the database yet */, config: Object.fromEntries(config.map((x) => [x.chave, x.valor])) };
+    return { clientes, titulos, contatos, aniversariantes, parabens, tirados, falhas, lista: listas[0]?.nome || '', produtos: (listas[0]?.itens || []).map(produtoDe), config: Object.fromEntries(config.map((x) => [x.chave, x.valor])) };
   },
   // One load of the HighSoft reports, all or nothing in the database. confirma = save even if it takes too many titles off the list.
   async importar(c, confirma) {
@@ -168,6 +171,11 @@ export const api = {
     if (ao_vivo) return pedir('/rest/v1/rpc/cob_importar_aniversarios', { method: 'POST', body: JSON.stringify({ p_lista: pessoas }) });
     const m = new Map(DEMO.aniversariantes.map((a) => [a.codigo, a]));
     pessoas.forEach(([codigo, nome, telefone, aniversario]) => m.set(codigo, { codigo, nome, telefone, aniversario })); DEMO.aniversariantes = [...m.values()];
+  },
+  // Whole new list for "Fechar valor"; the app always uses the newest one.
+  async salvarLista(nome, itens) {
+    if (ao_vivo) return pedir('/rest/v1/cob_listas_valor', { method: 'POST', body: JSON.stringify({ nome: nome.slice(0, 200), itens }) });
+    DEMO.lista = nome; DEMO.produtos = itens.map(produtoDe);
   },
   // One greeting per client per year. Already marked on the other computer = same result, not an error.
   async marcarParabens(p) {

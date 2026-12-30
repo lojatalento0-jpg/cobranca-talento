@@ -74,7 +74,7 @@ dialog h2 { margin-bottom:10px; font-size:20px; } dialog ol { margin:0 0 16px; p
 .arquivo span { color:var(--suave); font-size:15px; } .arquivo svg { width:32px; height:32px; fill:none; stroke:var(--marca-escura); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 .arquivo input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
 .arquivo:focus-within { outline:3px solid var(--info); outline-offset:2px; } @media (hover:hover) { .arquivo:hover { border-color:var(--marca); background:var(--cartao); } }
-#carga-aviso:not(:empty), #carga-niver-aviso:not(:empty) { margin-top:14px; } #carga-aviso .aviso, #carga-niver-aviso .aviso { margin:12px 0 0; }
+#carga-aviso:not(:empty), #carga-niver-aviso:not(:empty), #carga-lista-aviso:not(:empty) { margin-top:14px; } #carga-aviso .aviso, #carga-niver-aviso .aviso, #carga-lista-aviso .aviso { margin:12px 0 0; }
 .acoes { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; } .acoes .btn { flex:1 1 150px; }
 #gravar.salvo { background:var(--ok); border-color:var(--ok); color:#fff; }
 
@@ -104,7 +104,7 @@ dialog h2 { margin-bottom:10px; font-size:20px; } dialog ol { margin:0 0 16px; p
 /* Aniversários */
 .niver { margin-bottom:14px; } .niver textarea { field-sizing:content; } .niver .linha { align-items:center; } .niver h3 { min-width:0; overflow-wrap:anywhere; } .niver .chip { flex:none; } .niver .campo { margin:12px 0 0; } .niver .aviso { margin:10px 0 0; } .niver details { margin-top:10px; } .niver summary { display:flex; align-items:center; min-height:var(--toque); color:var(--suave); font-weight:700; text-decoration:underline; cursor:pointer; } .niver details .acoes { margin-top:4px; } .niver details .btn { flex:1 1 240px; padding:8px 14px; } .rl small { display:block; font-size:13px; color:var(--suave); }
 @media (max-width:480px) { html { scroll-padding-top:200px; } #nav { display:grid; grid-template-columns:repeat(3, 1fr); } }
-#main > h2 + .aviso { margin-top:12px; } #main > [data-carregar] { display:flex; margin:14px 0 16px; }
+#main > h2 + .aviso { margin-top:12px; } #carga-lista .meta { margin-bottom:14px; } #main > [data-carregar], #main > [data-lista] { display:flex; margin:14px 0 16px; }
 /* Fechar valor */
 #form-valor { margin:14px 0; } #valor { font-size:24px; font-weight:700; } #combinacoes { scroll-margin-top:12px; }
 .combina { margin-bottom:14px; } .combina .rl small { display:block; font-size:14px; color:var(--suave); } .combina .rl span { min-width:0; overflow-wrap:anywhere; }

@@ -13,11 +13,11 @@
   <link rel="icon" href="cobranca.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="preconnect" href="https://mltpoyujzdvenlvzopia.supabase.co" crossorigin>
-  <link rel="modulepreload" href="api.js?v=17">
-  <link rel="modulepreload" href="logica.js?v=17">
-  <link rel="modulepreload" href="carga.js?v=17">
+  <link rel="modulepreload" href="api.js?v=18">
+  <link rel="modulepreload" href="logica.js?v=18">
+  <link rel="modulepreload" href="carga.js?v=18">
   <link rel="stylesheet" href="padrao.css?v=1">
-  <link rel="stylesheet" href="styles.css?v=17">
+  <link rel="stylesheet" href="styles.css?v=18">
 </head>
 <body>
   <header class="topo">
@@ -59,6 +59,13 @@
     <div id="carga-niver-aviso" role="status"></div>
     <div class="acoes"><button type="button" class="btn principal" id="gravar-niver" hidden>Salvar</button><button type="button" class="btn" id="fechar-niver">Cancelar</button></div>
   </dialog>
+  <dialog id="carga-lista" aria-labelledby="carga-lista-titulo">
+    <h2 id="carga-lista-titulo">Carregar lista de produtos</h2>
+    <p class="meta">Planilha em Excel com as colunas <b>Cód. Produto</b>, <b>Descrição</b>, <b>Quantidade</b> e <b>Preço</b>. A lista nova entra no lugar da atual.</p>
+    <label class="arquivo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><b>Escolher a planilha</b><span>ou arraste para cá</span><input id="arquivo-lista" type="file" accept=".xlsx"></label>
+    <div id="carga-lista-aviso" role="status"></div>
+    <div class="acoes"><button type="button" class="btn principal" id="gravar-lista" hidden>Salvar</button><button type="button" class="btn" id="fechar-lista">Cancelar</button></div>
+  </dialog>
   <dialog id="relato" aria-labelledby="relato-titulo">
     <h2 id="relato-titulo">Relatar problema ou melhoria</h2>
     <form id="form-relato">
@@ -72,6 +79,6 @@
   </dialog>
   <noscript>Ative o JavaScript para usar a Cobrança.</noscript>
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=17"></script>
+  <script type="module" src="app.js?v=18"></script>
 </body>
 </html>
